@@ -6,6 +6,12 @@ MangaTool is a Python tool for manga scanlation workflows. It combines AI-assist
 
 > Use MangaTool only on pages you have the right to edit: your own work, work you have permission to edit, or for personal study.
 
+## Project status: unfinished / work in progress
+
+MangaTool is **not finished yet**. It is an incomplete work in progress, and some features may be rough, missing, or need improvement.
+
+If you want to use it, improve it, or change things, you're welcome to do so. The project is open to edits and contributions — feel free to experiment, fix bugs, and build on it. Please share useful improvements back with the project.
+
 ## Features
 
 - **Speech-bubble detection**
