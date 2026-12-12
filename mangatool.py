@@ -16,9 +16,14 @@ Optional:
   python -m pip install torch --index-url https://download.pytorch.org/whl/cu124
       # optional CUDA-enabled PyTorch example for NVIDIA OCR acceleration
 
-QUICK START (Windows, from the project folder)
-  venv\\Scripts\\activate
-  python mangatool.py ui
+QUICK START (Windows Command Prompt / CMD, from the project folder)
+  py -3 -m venv venv                 # create the environment once
+  venv\\Scripts\\activate             # activate it; prompt should show (venv)
+  python -m pip install -r requirements.txt
+  python -m pip install gradio        # optional browser UI dependency
+  python mangatool.py ui              # launch the browser UI
+
+For PowerShell, activate with: .\\.venv\\Scripts\\Activate.ps1
 
 COMMANDS
   python mangatool.py ui [--share]
