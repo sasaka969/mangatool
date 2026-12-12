@@ -54,32 +54,32 @@ Python 3.10+ is recommended.
 ### 1. Create and activate a virtual environment
 
 **Windows (Command Prompt / CMD):**
-\`\`\`bat
+```bat
 py -3 -m venv venv
 venv\Scripts\activate
-\`\`\`
+```
 
 **Windows (PowerShell):**
-\`\`\`powershell
+```powershell
 py -3 -m venv .venv
 .\.venv\Scripts\Activate.ps1
-\`\`\`
+```
 
 **Linux (Ubuntu / Debian):**
 
 First install Python and virtual-environment support. On other Linux distributions, use the equivalent package manager packages for Python 3, pip and venv.
 
-\`\`\`bash
+```bash
 sudo apt update
 sudo apt install -y python3 python3-venv python3-pip
-\`\`\`
+```
 
 Create and activate the virtual environment from the MangaTool project directory:
 
-\`\`\`bash
+```bash
 python3 -m venv .venv
 source .venv/bin/activate
-\`\`\`
+```
 
 When activation succeeds, your shell prompt should begin with \`(.venv)\`. Keep it active while installing and running MangaTool.
 
