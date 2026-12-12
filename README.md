@@ -53,11 +53,31 @@ Python 3.10+ is recommended.
 
 ### 1. Create and activate a virtual environment
 
+**Windows (Command Prompt / CMD — like your screenshot):**
+\`\`\`bat
+py -3 -m venv venv
+venv\Scripts\activate
+\`\`\`
+
+After activating, install the dependencies and launch the UI:
+
+\`\`\`bat
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+python -m pip install gradio
+python mangatool.py ui
+\`\`\`
+
+Your terminal should show \`(venv)\` at the start of the prompt, for example:
+\`\`\`text
+(venv) G:\manga>python mangatool.py ui
+\`\`\`
+
 **Windows (PowerShell):**
-```powershell
+\`\`\`powershell
 py -3 -m venv .venv
 .\.venv\Scripts\Activate.ps1
-```
+\`\`\`
 
 **Linux / macOS:**
 ```bash
