@@ -1,4 +1,65 @@
-#!/usr/bin/env python3
+"""
+MangaTool - detect manga speech bubbles, remove original lettering, read Japanese text,
+and typeset your English translation. This project is unfinished and open to contributions.
+
+INSTALL
+  python -m pip install -r requirements.txt
+
+Choose exactly ONE ONNX Runtime package for the AI detector:
+  python -m pip install onnxruntime-directml   # Windows GPU (NVIDIA / AMD / Intel)
+  python -m pip install onnxruntime-gpu        # NVIDIA CUDA
+  python -m pip install onnxruntime            # CPU only
+
+Optional:
+  python -m pip install -r requirements-ui.txt   # browser interface
+  python -m pip install -r requirements-ocr.txt  # Japanese OCR
+  python -m pip install torch --index-url https://download.pytorch.org/whl/cu124
+      # optional CUDA-enabled PyTorch example for NVIDIA OCR acceleration
+
+QUICK START (Windows, from the project folder)
+  venv\\Scripts\\activate
+  python mangatool.py ui
+
+COMMANDS
+  python mangatool.py ui [--share]
+      Start the Gradio browser interface. --share creates a temporary public link.
+  python mangatool.py devices
+      Report CPU, ONNX Runtime/GPU provider, OCR and RAM information.
+  python mangatool.py detect page.jpg [more.jpg folder/] [options]
+      Detect bubbles and write page.json plus page_preview.png beside each page.
+      Options: --ocr, --detector auto|ai|classic|both, --conf 0.35,
+               --device auto|gpu|cpu, --ltr
+  python mangatool.py read crop.png
+      Read Japanese text in a cropped image (requires manga-ocr).
+  python mangatool.py render page.jpg page.json [options]
+      Render translations from the JSON file to page_en.png.
+      Options: --font MyFont.ttf, --no-upper, --fill, --out output.png
+  python mangatool.py render folder/
+      Render every page in a folder that has a matching .json file.
+
+BROWSER UI WORKFLOW
+  Upload page -> Detect -> correct detections -> enter English -> Render.
+  You can deselect or delete false detections; tap, scribble, or draw an outline
+  to add missed bubbles. Split joined bubbles automatically or with a drawn cut.
+  Adjust each bubble's text position, size, spacing, rotation, padding, colour,
+  outline and fill. Save/load project JSON files. Paste or upload text crops for OCR.
+
+TRANSLATION RULES
+  Empty English leaves a bubble untouched. A single "-" protects it from changes.
+  For a split bubble, enter the full sentence in the first part and use "|" to set
+  the break; leave later parts empty. You can also translate each part separately.
+
+DETECTORS
+  ai       ONNX neural detector; can detect text outside bubbles as "free" regions.
+  classic  white-region detector; useful as a fallback.
+  auto     AI when available, classic otherwise.
+  both     AI plus additional detections found by classic.
+
+LIMITATIONS
+  White bubbles generally clean best. Inpainting text over artwork or toned regions
+  can be rough and should be checked and retouched manually. OCR and automatic
+  typesetting can make mistakes; proofread and inspect every rendered page.
+  Only use pages you have the right to edit.
 """
 mangatool - find speech bubbles, erase the old text, typeset your translation.
 
@@ -620,6 +681,281 @@ def bubble_at(img_bgr, x, y):
     return None
 
 
+# ----------------------------------------------------------------- custom bubbles (draw / tap)
+CUSTOM_MODES = ["Auto", "Tap inside a bubble", "Area / outline I drew"]
+CUSTOM_TYPES = ["Auto", "Normal bubble", "Over artwork (white outline)"]
+
+
+def to_bgr(img):
+    """Gradio gives RGB / RGBA / grey arrays; the engine wants BGR."""
+    img = np.asarray(img)
+    if img.ndim == 2:
+        return cv2.cvtColor(img, cv2.COLOR_GRAY2BGR)
+    return cv2.cvtColor(img[:, :, :3], cv2.COLOR_RGB2BGR)
+
+
+def strokes_from_editor(value, shape):
+    """The pixels the user drew in a gradio ImageEditor, as a 0/1 mask the size of the page."""
+    H, W = shape
+    if not isinstance(value, dict):
+        return None
+    mask = np.zeros((H, W), np.uint8)
+
+    def fit(m):
+        m = m.astype(np.uint8)
+        if m.shape != (H, W):
+            m = cv2.resize(m, (W, H), interpolation=cv2.INTER_NEAREST)
+        return m > 0
+
+    for layer in value.get("layers") or []:  # a drawn layer is transparent except where you painted
+        a = np.asarray(layer)
+        if a.ndim == 3 and a.shape[2] == 4:
+            mask[fit(a[:, :, 3] > 20)] = 1
+    comp, bg = value.get("composite"), value.get("background")
+    if not mask.any() and comp is not None and bg is not None:  # no layers: compare with the page itself
+        c, b = np.asarray(comp)[:, :, :3].astype(int), np.asarray(bg)[:, :, :3].astype(int)
+        if c.shape == b.shape:
+            mask[fit(np.abs(c - b).max(2) > 40)] = 1
+    return mask
+
+
+def _fill_holes(m):
+    """Pixels completely enclosed by the strokes in m (the inside of a closed outline)."""
+    H, W = m.shape
+    pad = cv2.copyMakeBorder((m > 0).astype(np.uint8) * 255, 1, 1, 1, 1, cv2.BORDER_CONSTANT, value=0)
+    cv2.floodFill(pad, np.zeros((H + 4, W + 4), np.uint8), (0, 0), 128)
+    return pad[1:-1, 1:-1] == 0
+
+
+def custom_region(img_bgr, strokes, mode="Auto", ttype="Auto"):
+    """Turn what the user drew into a bubble dict.
+
+    Tap / scribble inside a closed white bubble -> that bubble's real outline.
+    A closed outline you drew                   -> the area inside it.
+    Any other scribble                          -> the joined-up area it covers.
+    """
+    H, W = img_bgr.shape[:2]
+    if strokes is None or not np.any(strokes):
+        raise ValueError("Draw on the page first: tap inside a bubble, scribble over its text, "
+                         "or draw a closed outline around it.")
+    ys, xs = np.nonzero(strokes)
+    k = max(5, min(25, int(0.012 * min(H, W))))  # also bridges small gaps in a hand-drawn outline
+    x0, y0 = max(int(xs.min()) - k - 4, 0), max(int(ys.min()) - k - 4, 0)
+    x1, y1 = min(int(xs.max()) + k + 5, W), min(int(ys.max()) + k + 5, H)
+    sub = (strokes[y0:y1, x0:x1] > 0).astype(np.uint8)
+    se = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * k + 1, 2 * k + 1))
+    holes = _fill_holes(cv2.morphologyEx(sub, cv2.MORPH_CLOSE, se))
+    closed_outline = int(holes.sum()) >= max(300, int(sub.sum()))
+
+    def finish(b):
+        if ttype.startswith("Over"):
+            b["kind"] = "free"
+        elif ttype.startswith("Normal"):
+            b["kind"] = "bubble"
+        return b
+
+    region = None
+    if mode in ("Auto", "Area / outline I drew") and closed_outline:
+        region = holes
+    elif mode in ("Auto", "Tap inside a bubble"):
+        n, lab, st, cen = cv2.connectedComponentsWithStats(sub, connectivity=8)
+        pts = [(cen[i][0] + x0, cen[i][1] + y0) for i in range(1, n)]
+        sy, sx = np.nonzero(sub)
+        pts += [(int(sx[j]) + x0, int(sy[j]) + y0) for j in np.linspace(0, len(sx) - 1, 6).astype(int)]
+        for px, py in pts:
+            b = bubble_at(img_bgr, px, py)
+            if b is not None:
+                return finish(b)
+        if mode == "Tap inside a bubble":
+            raise ValueError("No closed white bubble there. Switch to 'Area / outline I drew' and draw "
+                             "around the text instead.")
+    if region is None:  # a plain scribble: use the joined-up area it covers
+        grown = cv2.dilate(sub, se)
+        cnts, _ = cv2.findContours(grown, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        region = np.zeros_like(sub)
+        cv2.drawContours(region, [cv2.convexHull(np.vstack(cnts))], -1, 1, -1)
+    full = np.zeros((H, W), np.uint8)
+    full[y0:y1, x0:x1] = region.astype(np.uint8)
+    cnts, _ = cv2.findContours(full, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    c = max(cnts, key=cv2.contourArea)
+    area = cv2.contourArea(c)
+    if area < 150:
+        raise ValueError("That area is too small. Draw a bigger outline.")
+    if area > 0.6 * H * W:
+        raise ValueError("That area is too big. Draw around just one bubble or text.")
+    poly = cv2.approxPolyDP(c, 2.0, True).reshape(-1, 2)
+    gray = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2GRAY)
+    paper = float(np.percentile(gray[full > 0], 75))
+    return finish(_make("bubble" if paper >= 200 else "free", poly, (), None, "manual"))
+
+
+# ----------------------------------------------------------------- joined bubbles: split + text groups
+def _mask_of(b, shape_hw, pad=6):
+    """The bubble's outline as a 0/1 mask cropped to its box (plus the crop's page position)."""
+    H, W = shape_hw
+    x, y, w, h = b["bbox"]
+    x0, y0, x1, y1 = max(x - pad, 0), max(y - pad, 0), min(x + w + pad, W), min(y + h + pad, H)
+    m = np.zeros((y1 - y0, x1 - x0), np.uint8)
+    cv2.fillPoly(m, [np.array(b["contour"], np.int32) - [x0, y0]], 1)
+    return m, x0, y0
+
+
+def neck_cut(b, shape_hw, min_dip=1.3):
+    """Two bubbles drawn stuck together pinch in the middle (a 'neck').
+
+    Measures the bubble's width along its long axis (ignoring the thin tail) and, if there is
+    a clear waist between two wider lobes, returns a page-size 0/1 line across it. Else None.
+    """
+    H, W = shape_hw
+    m, x0, y0 = _mask_of(b, shape_hw)
+    w, h = b["bbox"][2], b["bbox"][3]
+    r = max(3, int(0.06 * min(w, h)))  # opening removes the tail so it cannot fake a lobe
+    core = cv2.morphologyEx(m, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1)))
+    if core.sum() < 0.5 * m.sum():
+        core = m
+    ys, xs = np.nonzero(core)
+    pts = np.column_stack([xs, ys]).astype(np.float64)
+    c = pts.mean(0)
+    vals, vecs = np.linalg.eigh(np.cov((pts - c).T))
+    u, v = vecs[:, 1], vecs[:, 0]  # long axis, and the direction across it
+    t = (pts - c) @ u
+    prof = np.bincount(np.round(t - t.min()).astype(int)).astype(float)  # width of each slice
+    k = max(3, len(prof) // 30)
+    prof = np.convolve(prof, np.ones(k) / k, mode="same")
+    n = len(prof)
+    lo, hi = int(0.18 * n), int(0.82 * n)  # a neck must have a real lobe on both sides
+    if hi - lo < 3:
+        return None
+    score, i = max((min(prof[:i].max(), prof[i:].max()) / max(prof[i], 1.0), i) for i in range(lo, hi))
+    if score < min_dip:
+        return None
+    centre = c + u * (i + t.min())
+    L = float(np.hypot(w, h))
+    p1, p2 = centre - v * L, centre + v * L
+    cut = np.zeros((H, W), np.uint8)
+    cv2.line(cut, (int(p1[0] + x0), int(p1[1] + y0)), (int(p2[0] + x0), int(p2[1] + y0)), 1, 1)
+    return cut
+
+
+def split_bubble(img_bgr, b, cut, next_id, rtl=True):
+    """Cut a bubble into its pieces along `cut` (a 0/1 line mask). Returns the new bubble dicts.
+
+    The first piece keeps the original id; the rest get next_id, next_id + 1, ... Pieces are
+    in reading order and share a `group`, so English typed for the group can be spread over them.
+    """
+    H, W = img_bgr.shape[:2]
+    m, x0, y0 = _mask_of(b, (H, W))
+    cm = (cut[y0:y0 + m.shape[0], x0:x0 + m.shape[1]] > 0).astype(np.uint8)
+    total = int(m.sum())
+    se = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
+
+    def pieces(line):
+        rest = m & (1 - cv2.dilate(line, se))
+        n, lab, st, _ = cv2.connectedComponentsWithStats(rest, connectivity=4)
+        comps = [(int(st[i, 4]), i) for i in range(1, n) if st[i, 4] >= max(120, 0.06 * total)]
+        return lab, sorted(comps, reverse=True)
+
+    lab, comps = pieces(cm)
+    if len(comps) < 2 and int(cm.sum()) >= 2:  # your line stopped short: carry it on as a straight line
+        pts = np.column_stack(np.nonzero(cm))[:, ::-1].astype(np.float32)
+        (_, _), (rw, rh), _ = cv2.minAreaRect(pts)
+        if max(rw, rh) < 2.2 * max(min(rw, rh), 1) or max(rw, rh) < 0.12 * min(b["bbox"][2], b["bbox"][3]):
+            raise ValueError("That is a dot, not a line. Draw a line across the bubble where the two halves meet.")
+        vx, vy, cx, cy = cv2.fitLine(pts, cv2.DIST_L2, 0, 0.01, 0.01).ravel()
+        L = float(np.hypot(*m.shape))
+        line = np.zeros_like(m)
+        cv2.line(line, (int(cx - vx * L), int(cy - vy * L)), (int(cx + vx * L), int(cy + vy * L)), 1, 1)
+        lab, comps = pieces(line)
+    if len(comps) < 2:
+        raise ValueError("That line doesn't cut the bubble in two. Draw it all the way across the bubble, "
+                         "from one side to the other, where the two halves meet.")
+    parts = []
+    for _, i in comps[:4]:
+        piece = cv2.dilate((lab == i).astype(np.uint8), se) & m  # give back the strip the cut took
+        poly, filled = _contour_of(piece, x0, y0)
+        if poly is not None:
+            parts.append((poly, filled))
+    # reading order: top to bottom when the pieces are stacked, else right to left (or left to right)
+    cen = [np.array(np.nonzero(f)).mean(1) + [y0, x0] for _, f in parts]  # (y, x)
+    stacked = np.std([c[0] for c in cen]) >= np.std([c[1] for c in cen])
+    order = sorted(range(len(parts)), key=lambda j: cen[j][0] if stacked else (-cen[j][1] if rtl else cen[j][1]))
+    group = b.get("group", b["id"])
+    out = []
+    for n_, j in enumerate(order):
+        poly, filled = parts[j]
+        nb = _make(b.get("kind", "bubble"), poly, (), b.get("score"), "split")
+        # text boxes belong to the piece they sit in; a box straddling the cut is dropped (piece reads by outline)
+        for tb in b.get("text_boxes") or []:
+            bx0, by0, bx1, by1 = [int(v) for v in tb]
+            area = max((bx1 - bx0) * (by1 - by0), 1)
+            hits = []
+            for k, (_, f) in enumerate(parts):
+                sub = f[max(by0 - y0, 0):max(by1 - y0, 0), max(bx0 - x0, 0):max(bx1 - x0, 0)]
+                hits.append(float(sub.sum()) / area)
+            strong = [k for k, hh in enumerate(hits) if hh > 0.2]
+            if strong == [j]:
+                nb["text_boxes"].append([bx0, by0, bx1, by1])
+        nb["id"] = b["id"] if n_ == 0 else next_id + n_ - 1
+        nb["group"] = group
+        nb["active"] = b.get("active", True)
+        if n_ == 0:
+            nb["en"] = b.get("en", "")
+        out.append(nb)
+    return out
+
+
+def renumber_groups(bubbles):
+    """Keep each group's part numbers 1..n in list order."""
+    groups = {}
+    for b in bubbles:
+        if b.get("group") is not None:
+            groups.setdefault(b["group"], []).append(b)
+    for members in groups.values():
+        for k, b in enumerate(members, 1):
+            b["part"], b["parts"] = k, len(members)
+        if len(members) == 1:  # a lone piece is just a bubble again
+            members[0].pop("group", None)
+            members[0].pop("part", None)
+            members[0].pop("parts", None)
+
+
+def resolve_text(bubbles):
+    """English for every bubble id. Pieces of a split (joined) bubble share one sentence:
+
+    type the whole sentence in the FIRST piece and leave the others empty -> it is spread over
+    the pieces by size, or put  |  between the halves to choose exactly where it breaks.
+    Or just type each piece's own English and nothing is moved.
+    """
+    text_of = {b["id"]: (b.get("en") or "").strip() for b in bubbles}
+    groups = {}
+    for b in bubbles:
+        if b.get("group") is not None:
+            groups.setdefault(b["group"], []).append(b)
+    for members in groups.values():
+        if len(members) < 2:
+            continue
+        first, rest = members[0], members[1:]
+        t = text_of[first["id"]]
+        if not t or t == SKIP or any(text_of[m["id"]] for m in rest):
+            continue
+        n = len(members)
+        if "|" in t:
+            chunks = [c.strip() for c in t.split("|")]
+            if len(chunks) > n:
+                chunks = chunks[:n - 1] + [" ".join(chunks[n - 1:])]
+        else:
+            words = t.split()
+            areas = np.array([max(cv2.contourArea(np.array(m["contour"], np.int32)), 1.0) for m in members])
+            cum = np.cumsum(areas) / areas.sum()
+            cuts = [0] + [int(round(len(words) * c)) for c in cum[:-1]] + [len(words)]
+            for k in range(1, n):  # every piece gets at least one word when there are enough words
+                cuts[k] = min(max(cuts[k], cuts[k - 1] + (1 if len(words) >= n else 0)), len(words))
+            chunks = [" ".join(words[cuts[k]:cuts[k + 1]]) for k in range(n)]
+        for m, chunk in zip(members, chunks + [""] * (n - len(chunks))):
+            text_of[m["id"]] = chunk
+    return text_of
+
+
 # ----------------------------------------------------------------- OCR
 _MOCR = None
 _MOCR_LOCK = threading.Lock()
@@ -737,14 +1073,17 @@ def preview(img_bgr, bubbles):
     s = max(0.6, img_bgr.shape[0] / 1100)
     th = max(2, int(round(2 * s)))
     for b in bubbles:
+        on = b.get("active", True)
         col = KIND_COLOR["manual"] if b.get("source") == "manual" else KIND_COLOR.get(b.get("kind"), (0, 160, 0))
-        cv2.polylines(out, [np.array(b["contour"], np.int32)], True, col, th)
+        if not on:
+            col = (150, 150, 150)  # deselected: skipped when rendering
+        cv2.polylines(out, [np.array(b["contour"], np.int32)], True, col, th if on else max(1, th // 2))
         x, y, w, h = b["bbox"]
         label = str(b["id"])
         (tw, tht), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 1.1 * s, th + 1)
         org = (x + w // 2 - tw // 2, y + h // 2 + tht // 2)
         cv2.putText(out, label, org, cv2.FONT_HERSHEY_SIMPLEX, 1.1 * s, (255, 255, 255), th + 4)
-        cv2.putText(out, label, org, cv2.FONT_HERSHEY_SIMPLEX, 1.1 * s, (0, 0, 255), th + 1)
+        cv2.putText(out, label, org, cv2.FONT_HERSHEY_SIMPLEX, 1.1 * s, (0, 0, 255) if on else (140, 140, 140), th + 1)
     return out
 
 
@@ -878,7 +1217,9 @@ def layout(bubble, text, font_path, upper=True):
     local = np.zeros((h + 2 * pad, w + 2 * pad), np.uint8)
     cv2.fillPoly(local, [np.array(bubble["contour"], np.int32) - [ox, oy]], 1)
     free = bubble.get("kind") == "free"
+    adj = dict(bubble.get("adj") or {})
     margin = max(2, int(0.03 * min(w, h))) if free else max(5, int(0.07 * min(w, h)))
+    margin += int(float(adj.get("pad", 0)) * min(w, h))  # "extra space around the text" slider
     inner = cv2.erode(local, np.ones((2 * margin + 1, 2 * margin + 1), np.uint8))
     if not inner.any():
         inner = local
@@ -901,29 +1242,57 @@ def layout(bubble, text, font_path, upper=True):
     res = strict  # keep the tidy centred layout unless following the shape gives clearly bigger text
     if spine and (strict is None or spine["size"] > strict["size"] * 1.25):
         res = spine
-    return {"res": res, "ox": ox, "oy": oy, "cx": cx_c, "cy": cy_c, "text": text, "free": free}
+    return {"res": res, "ox": ox, "oy": oy, "cx": cx_c, "cy": cy_c, "text": text, "free": free, "adj": adj}
 
 
-def draw_layout(draw, lay, font_path):
-    stroke = {}
+def draw_layout(pil, lay, font_path):
+    """Draw a computed layout, applying the bubble's manual adjustments:
+    move (dx, dy), size (scale), line spacing, rotation, text colour and outline."""
+    adj = lay.get("adj") or {}
     res = lay["res"]
+    white = adj.get("color") == "white"
+    ink = (255, 255, 255) if white else (0, 0, 0)
+    dx, dy = float(adj.get("dx", 0)), float(adj.get("dy", 0))
+    draw = ImageDraw.Draw(pil)
     if res is None:
         font = get_font(font_path, 8)  # nothing fit: tiny text, caller warns
-        draw.text((lay["cx"] + lay["ox"], lay["cy"] + lay["oy"]), lay["text"], font=font,
-                  fill=(0, 0, 0), anchor="mm")
+        draw.text((lay["cx"] + lay["ox"] + dx, lay["cy"] + lay["oy"] + dy), lay["text"], font=font,
+                  fill=ink, anchor="mm")
         return False
-    if lay["free"]:  # text over artwork: white outline keeps it readable
-        stroke = {"stroke_width": max(2, res["size"] // 7), "stroke_fill": (255, 255, 255)}
-    font = get_font(font_path, res["size"])
-    for t, c, line in zip(res["ys"], res["centers"], res["lines"]):
-        draw.text((c + lay["ox"], t + res["lh"] / 2 + lay["oy"]), line, font=font,
-                  fill=(0, 0, 0), anchor="mm", **stroke)
+    scale, spacing = float(adj.get("scale", 1.0)), float(adj.get("spacing", 1.0))
+    angle = float(adj.get("angle", 0.0))
+    size = max(6, int(round(res["size"] * scale)))
+    font = get_font(font_path, size)
+    lh = res["lh"] * scale * spacing
+    n = len(res["lines"])
+    ymid = (res["ys"][0] + res["ys"][-1] + res["lh"]) / 2  # middle of the text block
+    pts = [(c + lay["ox"] + dx, ymid + (i - (n - 1) / 2) * lh + lay["oy"] + dy)
+           for i, c in enumerate(res["centers"])]
+    outline = adj.get("outline", "auto")
+    stroke = {}
+    if outline == "on" or (outline == "auto" and lay["free"]):  # text over artwork: outline keeps it readable
+        stroke = {"stroke_width": max(2, size // 7), "stroke_fill": (0, 0, 0) if white else (255, 255, 255)}
+    if abs(angle) < 0.01:
+        for (x, y), line in zip(pts, res["lines"]):
+            draw.text((x, y), line, font=font, fill=ink, anchor="mm", **stroke)
+        return True
+    # rotated: draw on a small transparent layer around the text block, rotate it, paste it back
+    wmax = max(font.getlength(ln) for ln in res["lines"]) + 2 * size
+    half = int(np.hypot(wmax, n * lh + 2 * size) / 2) + 4
+    cx, cy = sum(p[0] for p in pts) / n, sum(p[1] for p in pts) / n
+    bx0, by0 = int(cx) - half, int(cy) - half
+    layer = Image.new("RGBA", (2 * half, 2 * half), (0, 0, 0, 0))
+    ld = ImageDraw.Draw(layer)
+    for (x, y), line in zip(pts, res["lines"]):
+        ld.text((x - bx0, y - by0), line, font=font, fill=ink, anchor="mm", **stroke)
+    layer = layer.rotate(angle, resample=Image.BICUBIC, center=(cx - bx0, cy - by0))
+    pil.paste(layer, (bx0, by0), layer)
     return True
 
 
 def typeset(pil, bubble, text, font_path, upper=True):
     """Fit and draw `text` into one bubble. Returns True if it fit."""
-    return draw_layout(ImageDraw.Draw(pil), layout(bubble, text, font_path, upper), font_path)
+    return draw_layout(pil, layout(bubble, text, font_path, upper), font_path)
 
 
 # ----------------------------------------------------------------- cleaning
@@ -1009,20 +1378,22 @@ def render(img_bgr, bubbles, font_path=None, upper=True, fill_all=False):
     English text given   -> old text erased, English typeset.
     English left empty   -> untouched, unless fill_all is on: then the bubble is cleared.
     English is "-"       -> always untouched.
+    Deselected bubbles (active = false) are never touched.
+    A bubble's "adj" settings (move, size, spacing, rotation, colour, erase-whole) are applied.
     """
     font_path = find_font(font_path)
     out = img_bgr.copy()
-    text_of = {b["id"]: (b.get("en") or "").strip() for b in bubbles}
+    bubbles = [b for b in bubbles if b.get("active", True)]
+    text_of = resolve_text(bubbles)
     to_erase = [b for b in bubbles if text_of[b["id"]] != SKIP and (text_of[b["id"]] or fill_all)]
     to_write = [b for b in bubbles if text_of[b["id"]] not in ("", SKIP)]
     # layouts are independent: compute them on all CPU cores while the erasing runs
     lay_jobs = [POOL.submit(layout, b, text_of[b["id"]], font_path, upper) for b in to_write]
     for b in to_erase:  # 1) erase the old text, leave the outlines alone
-        erase_text(out, b, fill_all)
+        erase_text(out, b, fill_all or bool((b.get("adj") or {}).get("fill")))
     pil = Image.fromarray(cv2.cvtColor(out, cv2.COLOR_BGR2RGB))
-    draw = ImageDraw.Draw(pil)
     for b, job in zip(to_write, lay_jobs):  # 2) typeset the translation
-        if not draw_layout(draw, job.result(), font_path):
+        if not draw_layout(pil, job.result(), font_path):
             print(f"warning: text did not fit in bubble {b['id']}; shorten it", file=sys.stderr)
     return pil
 
@@ -1032,52 +1403,68 @@ DETECTORS = {"Auto (AI if available)": "auto", "AI model": "ai", "Classic": "cla
              "AI + classic (catch everything)": "both"}
 
 
+ADJ_DEFAULT = {"dx": 0, "dy": 0, "scale": 1.0, "spacing": 1.0, "angle": 0, "pad": 0.0,
+               "color": "black", "outline": "auto", "fill": False}
+OUT_DIR = HERE / "output"
+
+
 def launch_ui(share=False):
     import gradio as gr
+    skip = getattr(gr, "skip", gr.update)
 
     def table_rows(bubbles, old_rows=None):
         en = {}
         for r in old_rows or []:
             try:
-                en[int(float(r[0]))] = r[3] or ""
+                en[int(float(r[0]))] = "" if r[3] is None or r[3] != r[3] else str(r[3])
             except (ValueError, TypeError, IndexError):
                 pass
-        return [[b["id"], b.get("kind", "bubble"), b.get("jp", ""), en.get(b["id"], "")] for b in bubbles]
+        return [[b["id"], b.get("kind", "bubble")
+                 + (f" part {b['part']}/{b['parts']}" if b.get("group") is not None and b.get("parts") else "")
+                 + ("" if b.get("active", True) else " (off)"),
+                 b.get("jp", ""), en.get(b["id"], b.get("en", ""))] for b in bubbles]
 
+    def show(bgr, bubbles):
+        return cv2.cvtColor(preview(bgr, bubbles), cv2.COLOR_BGR2RGB)
+
+    def pickers(bubbles, keep=None):
+        """Refresh the 'bubbles in use' checkboxes and the 'adjust' dropdown."""
+        ids = [str(b["id"]) for b in bubbles]
+        on = [str(b["id"]) for b in bubbles if b.get("active", True)]
+        pick = keep if keep in ids else (ids[0] if ids else None)
+        return (gr.CheckboxGroup(choices=ids, value=on), gr.Dropdown(choices=ids, value=pick),
+                gr.Dropdown(choices=ids, value=pick))
+
+    def find(bubbles, pick):
+        return next((b for b in bubbles or [] if str(b["id"]) == str(pick)), None)
+
+    # ---------------- detect / read ----------------
     def do_detect(img, det_name, conf):
         if img is None:
             raise gr.Error("Upload a page first.")
         t = time.time()
-        bgr = cv2.cvtColor(img, cv2.COLOR_RGB2BGR)
+        bgr = to_bgr(img)
         try:
             bubbles = detect(bgr, detector=DETECTORS[det_name], conf=conf)
         except RuntimeError as e:
             raise gr.Error(str(e))
         print(f"Found {len(bubbles)} bubbles in {time.time() - t:.2f}s")
-        prev = cv2.cvtColor(preview(bgr, bubbles), cv2.COLOR_BGR2RGB)
-        return prev, table_rows(bubbles), bubbles, ""
+        return (show(bgr, bubbles), table_rows(bubbles), bubbles, "", *pickers(bubbles))
 
     def do_ocr(img, use_ocr, bubbles, rows, progress=gr.Progress()):
-        skip = getattr(gr, "skip", gr.update)
         if not use_ocr or not bubbles:
             return skip(), skip(), skip()
         t = time.time()
         try:
             progress(0, desc="Loading the Japanese reading model (only slow the first time)...")
-            ocr_bubbles(cv2.cvtColor(img, cv2.COLOR_RGB2BGR), bubbles, progress)
+            ocr_bubbles(to_bgr(img), bubbles, progress)
         except RuntimeError as e:
             raise gr.Error(str(e))
         print(f"Read {len(bubbles)} bubbles in {time.time() - t:.1f}s")
         return table_rows(bubbles, rows), bubbles, jp_lines(bubbles)
 
-    def do_add(img, bubbles, rows, use_ocr, evt: gr.SelectData):
-        if img is None:
-            raise gr.Error("Upload a page first.")
-        bgr = cv2.cvtColor(img, cv2.COLOR_RGB2BGR)
-        x, y = evt.index[0], evt.index[1]
-        b = bubble_at(bgr, x, y)
-        if b is None:
-            raise gr.Error("No closed white bubble there. Click inside the bubble's white area.")
+    # ---------------- add / remove / deselect ----------------
+    def add_bubble(bgr, b, bubbles, rows, use_ocr):
         bubbles = list(bubbles or [])
         b["id"] = max([c["id"] for c in bubbles], default=0) + 1
         if use_ocr and ocr_available():
@@ -1086,34 +1473,160 @@ def launch_ui(share=False):
             except RuntimeError:
                 pass
         bubbles.append(b)
-        prev = cv2.cvtColor(preview(bgr, bubbles), cv2.COLOR_BGR2RGB)
-        return prev, table_rows(bubbles, rows), bubbles, jp_lines(bubbles)
+        return (show(bgr, bubbles), table_rows(bubbles, rows), bubbles, jp_lines(bubbles),
+                *pickers(bubbles, str(b["id"])))
+
+    def do_add_click(img, bubbles, rows, use_ocr, evt: gr.SelectData):
+        if img is None:
+            raise gr.Error("Upload a page first.")
+        bgr = to_bgr(img)
+        b = bubble_at(bgr, evt.index[0], evt.index[1])
+        if b is None:
+            raise gr.Error("No closed white bubble there. Use the drawing box below to draw around it instead.")
+        return add_bubble(bgr, b, bubbles, rows, use_ocr)
+
+    def do_add_drawn(img, drawn, mode, ttype, bubbles, rows, use_ocr):
+        if img is None:
+            raise gr.Error("Upload a page first.")
+        bgr = to_bgr(img)
+        try:
+            b = custom_region(bgr, strokes_from_editor(drawn, bgr.shape[:2]), mode, ttype)
+        except ValueError as e:
+            raise gr.Error(str(e))
+        return (*add_bubble(bgr, b, bubbles, rows, use_ocr), img)  # last item: clear the drawing
 
     def do_remove(img, ids_text, bubbles, rows):
         if img is None or not bubbles:
             raise gr.Error("Detect bubbles first.")
         ids = {int(t) for t in ids_text.replace(",", " ").split() if t.strip().isdigit()}
         bubbles = [b for b in bubbles if b["id"] not in ids]
-        bgr = cv2.cvtColor(img, cv2.COLOR_RGB2BGR)
-        prev = cv2.cvtColor(preview(bgr, bubbles), cv2.COLOR_BGR2RGB)
-        return prev, table_rows(bubbles, rows), bubbles, jp_lines(bubbles), ""
+        renumber_groups(bubbles)
+        return (show(to_bgr(img), bubbles), table_rows(bubbles, rows), bubbles, jp_lines(bubbles), "",
+                *pickers(bubbles))
 
+    def do_set_active(img, ids, bubbles, rows):
+        if img is None or not bubbles:
+            return skip(), skip(), skip()
+        on = set(ids or [])
+        for b in bubbles:
+            b["active"] = str(b["id"]) in on
+        return show(to_bgr(img), bubbles), table_rows(bubbles, rows), bubbles
+
+    def do_all(img, bubbles, rows, value):
+        if img is None or not bubbles:
+            return skip(), skip(), skip(), skip()
+        for b in bubbles:
+            b["active"] = value
+        return (show(to_bgr(img), bubbles), table_rows(bubbles, rows), bubbles,
+                gr.CheckboxGroup(value=[str(b["id"]) for b in bubbles if value]))
+
+    # ---------------- split a joined bubble ----------------
+    def do_split(img, drawn, pick, bubbles, rows, use_ocr, auto):
+        if img is None or not bubbles:
+            raise gr.Error("Detect bubbles first.")
+        b = find(bubbles, pick)
+        if b is None:
+            raise gr.Error("Pick the bubble to split.")
+        bgr = to_bgr(img)
+        try:
+            if auto:
+                cut = neck_cut(b, bgr.shape[:2])
+                if cut is None:
+                    raise ValueError("I couldn't find where these bubbles join. Draw a line across the bubble "
+                                     "where it should be cut (in the drawing box), then press "
+                                     "'Split along my line'.")
+            else:
+                cut = strokes_from_editor(drawn, bgr.shape[:2])
+                if cut is None or not cut.any():
+                    raise ValueError("Draw a line across the bubble first (in the drawing box), "
+                                     "from one side of the bubble to the other.")
+            parts = split_bubble(bgr, b, cut, max(c["id"] for c in bubbles) + 1)
+        except ValueError as e:
+            raise gr.Error(str(e))
+        if use_ocr and ocr_available():  # each half is read on its own
+            try:
+                ocr_bubbles(bgr, parts)
+            except RuntimeError:
+                pass
+        i = bubbles.index(b)
+        bubbles = bubbles[:i] + parts + bubbles[i + 1:]
+        renumber_groups(bubbles)
+        return (show(bgr, bubbles), table_rows(bubbles, rows), bubbles, jp_lines(bubbles),
+                *pickers(bubbles, str(parts[0]["id"])), img)
+
+    # ---------------- render ----------------
     def do_render(img, rows, bubbles, upper, font_file, fill_all):
         if img is None or not bubbles:
             raise gr.Error("Upload a page and press 'Detect bubbles' first.")
         en = {}
         for r in rows or []:
             try:
-                en[int(float(r[0]))] = str(r[3] or "")
+                en[int(float(r[0]))] = "" if r[3] is None or r[3] != r[3] else str(r[3])
             except (ValueError, TypeError, IndexError):
                 pass
         for b in bubbles:
             b["en"] = en.get(b["id"], "")
-        bgr = cv2.cvtColor(img, cv2.COLOR_RGB2BGR)
         t = time.time()
-        out = render(bgr, bubbles, font_file, upper, fill_all)
-        print(f"Rendered in {time.time() - t:.2f}s")
+        out = render(to_bgr(img), bubbles, font_file, upper, fill_all)
+        OUT_DIR.mkdir(exist_ok=True)
+        dest = OUT_DIR / f"page_{time.strftime('%Y%m%d_%H%M%S')}.png"
+        out.save(dest)
+        print(f"Rendered in {time.time() - t:.2f}s, saved {dest}")
         return out
+
+    # ---------------- adjust text placement ----------------
+    def load_adj(pick, bubbles):
+        a = {**ADJ_DEFAULT, **((find(bubbles, pick) or {}).get("adj") or {})}
+        return (a["dx"], a["dy"], round(a["scale"] * 100), round(a["spacing"] * 100), a["angle"],
+                round(a["pad"] * 100), a["color"], a["outline"], bool(a["fill"]))
+
+    def do_adjust(pick, dx, dy, scale, spacing, angle, pad, color, outline, one_fill,
+                  bubbles, img, rows, upper, font_file, fill_all):
+        b = find(bubbles, pick)
+        if b is None:
+            raise gr.Error("Detect bubbles first, then pick a bubble to adjust.")
+        b["adj"] = {"dx": dx, "dy": dy, "scale": scale / 100, "spacing": spacing / 100, "angle": angle,
+                    "pad": pad / 100, "color": color, "outline": outline, "fill": bool(one_fill)}
+        return bubbles, do_render(img, rows, bubbles, upper, font_file, fill_all)
+
+    def do_reset_adj(pick, bubbles, img, rows, upper, font_file, fill_all):
+        b = find(bubbles, pick)
+        if b is None:
+            raise gr.Error("Pick a bubble first.")
+        b.pop("adj", None)
+        return (bubbles, do_render(img, rows, bubbles, upper, font_file, fill_all),
+                *load_adj(pick, bubbles))
+
+    # ---------------- projects ----------------
+    def do_save(bubbles, rows):
+        if not bubbles:
+            raise gr.Error("Nothing to save yet.")
+        en = {}
+        for r in rows or []:
+            try:
+                en[int(float(r[0]))] = "" if r[3] is None or r[3] != r[3] else str(r[3])
+            except (ValueError, TypeError, IndexError):
+                pass
+        for b in bubbles:
+            b["en"] = en.get(b["id"], b.get("en", ""))
+        OUT_DIR.mkdir(exist_ok=True)
+        dest = OUT_DIR / f"project_{time.strftime('%Y%m%d_%H%M%S')}.json"
+        dest.write_text(json.dumps({"bubbles": bubbles}, ensure_ascii=False, indent=1), encoding="utf-8")
+        return str(dest)
+
+    def do_load(file, img):
+        if not file:
+            return skip(), skip(), skip(), skip(), skip(), skip(), skip()
+        path = file if isinstance(file, str) else getattr(file, "name", str(file))
+        try:
+            data = json.loads(Path(path).read_text(encoding="utf-8"))
+            bubbles = data["bubbles"] if isinstance(data, dict) else data
+            for k, b in enumerate(bubbles, 1):
+                b.setdefault("id", k)
+        except Exception as e:
+            raise gr.Error(f"Could not read that project file: {e}")
+        prev = show(to_bgr(img), bubbles) if img is not None else skip()
+        return (prev, table_rows(bubbles), bubbles, jp_lines(bubbles), *pickers(bubbles))
 
     def copy_box(label):
         try:
@@ -1122,12 +1635,13 @@ def launch_ui(share=False):
             return gr.Textbox(label=label, lines=6, show_copy_button=True, interactive=False)
 
     with gr.Blocks(title="mangatool") as demo:
-        gr.Markdown("**1** upload a page → **2** detect bubbles → **3** fix: click a missed bubble to add it, "
-                    "type numbers to remove wrong ones → **4** type English → **5** render.")
+        gr.Markdown("**1** upload a page → **2** detect → **3** fix the boxes (deselect wrong ones, draw missed "
+                    "ones) → **4** type English → **5** render → **6** nudge any text that sits wrong.")
         gr.Markdown("```\n" + hardware_report() + "\n```")
         with gr.Row():
             page = gr.Image(label="Page", type="numpy")
-            prev = gr.Image(label="Detected bubbles - click inside a missed bubble to add it", interactive=False)
+            prev = gr.Image(label="Detected bubbles (grey = deselected). You can also click inside a missed bubble.",
+                            interactive=False)
         with gr.Row():
             det = gr.Dropdown(list(DETECTORS), value="Auto (AI if available)", label="Detector")
             conf = gr.Slider(0.1, 0.9, value=0.35, step=0.05,
@@ -1135,9 +1649,36 @@ def launch_ui(share=False):
             ocr = gr.Checkbox(value=ocr_available(),
                               label="Read the Japanese (needs: python -m pip install manga-ocr)")
         detect_btn = gr.Button("1. Detect bubbles")
-        with gr.Row():
-            remove_ids = gr.Textbox(label="Wrong detections: bubble numbers to remove (e.g. 2, 7)", scale=4)
-            remove_btn = gr.Button("Remove", scale=1)
+
+        with gr.Accordion("Fix the boxes: deselect wrong ones, remove, or draw a missed one", open=True):
+            active = gr.CheckboxGroup(choices=[], label="Bubbles in use. Untick a number to deselect that "
+                                      "detected bubble: it is skipped when rendering and drawn grey.")
+            with gr.Row():
+                all_btn = gr.Button("Select all")
+                none_btn = gr.Button("Select none")
+            with gr.Row():
+                remove_ids = gr.Textbox(label="Or delete for good: bubble numbers (e.g. 2, 7)", scale=4)
+                remove_btn = gr.Button("Delete", scale=1)
+            gr.Markdown("**Add a bubble the detector missed.** Paint on the page below with the brush: "
+                        "**tap** inside the bubble, **scribble** over its text, or **draw a closed outline** "
+                        "around it (a small gap is fine). Then press *Add*. Use the eraser to undo a stroke.")
+            editor = gr.ImageEditor(label="Draw here", type="numpy", sources=[], transforms=[],
+                                    brush=gr.Brush(default_size=8, colors=["#ff0000"], default_color="#ff0000",
+                                                   color_mode="fixed"))
+            with gr.Row():
+                mode = gr.Dropdown(CUSTOM_MODES, value="Auto", label="What I drew")
+                ttype = gr.Dropdown(CUSTOM_TYPES, value="Auto", label="Text type")
+                add_btn = gr.Button("Add this bubble", variant="primary")
+            gr.Markdown("**Two bubbles stuck together?** Each half needs its own spot for the English. Pick the "
+                        "bubble, then press *Auto split* (it finds the pinched neck), or draw a line across it in the "
+                        "box above and press *Split along my line*. Each half then gets its own row. Type the English "
+                        "for each half, **or** type the whole sentence in the first half with **|** where it should "
+                        "break (leave the other half empty), e.g. `Huh? | I don't need it.`")
+            with gr.Row():
+                split_pick = gr.Dropdown(choices=[], label="Bubble to split")
+                auto_split_btn = gr.Button("Auto split")
+                line_split_btn = gr.Button("Split along my line")
+
         table = gr.Dataframe(headers=["bubble", "type", "japanese", "english"], type="array",
                              datatype=["number", "str", "str", "str"], interactive=True,
                              label="Type your translation in the english column (empty = untouched, - = never touch)")
@@ -1147,7 +1688,30 @@ def launch_ui(share=False):
             fill = gr.Checkbox(value=False, label="Erase whole bubble (also clears bubbles whose English is empty; type - to skip a bubble)")
             font = gr.File(label="Font (.ttf/.otf, optional)", type="filepath")
         render_btn = gr.Button("2. Render page", variant="primary")
-        result = gr.Image(label="Output", interactive=False)
+
+        with gr.Accordion("Adjust text placement: pick a bubble, drag a slider, the page re-renders when you let go",
+                          open=False):
+            adj_pick = gr.Dropdown(choices=[], label="Bubble to adjust")
+            with gr.Row():
+                dx = gr.Slider(-300, 300, value=0, step=1, label="Move left / right (px)")
+                dy = gr.Slider(-300, 300, value=0, step=1, label="Move up / down (px)")
+                scale = gr.Slider(40, 200, value=100, step=1, label="Text size (%)")
+            with gr.Row():
+                spacing = gr.Slider(60, 160, value=100, step=1, label="Line spacing (%)")
+                angle = gr.Slider(-45, 45, value=0, step=1, label="Rotate (degrees)")
+                pad = gr.Slider(0, 40, value=0, step=1, label="Extra space around the text (%)")
+            with gr.Row():
+                color = gr.Radio(["black", "white"], value="black", label="Text colour")
+                outline = gr.Radio(["auto", "on", "off"], value="auto", label="Text outline")
+                one_fill = gr.Checkbox(value=False, label="Erase this whole bubble (if old text is left behind)")
+                reset_btn = gr.Button("Reset this bubble")
+
+        result = gr.Image(label="Output (also saved in the output folder)", interactive=False)
+        with gr.Row():
+            save_btn = gr.Button("Save project (boxes, text, adjustments)")
+            saved = gr.File(label="Project file", interactive=False)
+            loaded = gr.File(label="Load a project (upload the same page first)", type="filepath")
+
         with gr.Accordion("Read any text: floating text, sound effects, anything outside a bubble", open=False):
             gr.Markdown("Snip just the text (Windows: **Win + Shift + S**), click the box below and press "
                         "**Ctrl + V** to paste it, or upload a crop. One piece of text per crop reads best.")
@@ -1165,17 +1729,41 @@ def launch_ui(share=False):
 
         read_btn.click(do_read, [crop], read_out)
         state = gr.State([])
-        detect_btn.click(do_detect, [page, det, conf], [prev, table, state, jp_box]).then(
+        boxes = [prev, table, state, jp_box, active, adj_pick, split_pick]  # what every add / remove / detect refreshes
+        adj_in = [adj_pick, dx, dy, scale, spacing, angle, pad, color, outline, one_fill]
+        render_in = [state, page, table, upper, font, fill]
+        adj_vals = [dx, dy, scale, spacing, angle, pad, color, outline, one_fill]
+
+        page.change(lambda img: img, page, editor)  # the drawing box shows the page
+        detect_btn.click(do_detect, [page, det, conf], boxes).then(
             do_ocr, [page, ocr, state, table], [table, state, jp_box])
-        prev.select(do_add, [page, state, table, ocr], [prev, table, state, jp_box])
-        remove_btn.click(do_remove, [page, remove_ids, state, table], [prev, table, state, jp_box, remove_ids])
+        prev.select(do_add_click, [page, state, table, ocr], boxes)
+        add_btn.click(do_add_drawn, [page, editor, mode, ttype, state, table, ocr], boxes + [editor])
+        remove_btn.click(do_remove, [page, remove_ids, state, table], [prev, table, state, jp_box, remove_ids,
+                                                                      active, adj_pick, split_pick])
+        split_in = [page, editor, split_pick, state, table, ocr]
+        auto_split_btn.click(lambda *a: do_split(*a, True), split_in, boxes + [editor], api_name="auto_split")
+        line_split_btn.click(lambda *a: do_split(*a, False), split_in, boxes + [editor], api_name="line_split")
+        active.input(do_set_active, [page, active, state, table], [prev, table, state])
+        all_btn.click(lambda i, b, r: do_all(i, b, r, True), [page, state, table], [prev, table, state, active])
+        none_btn.click(lambda i, b, r: do_all(i, b, r, False), [page, state, table], [prev, table, state, active])
         render_btn.click(do_render, [page, table, state, upper, font, fill], result)
+        adj_pick.change(load_adj, [adj_pick, state], adj_vals)
+        for sl in (dx, dy, scale, spacing, angle, pad):  # slider: re-render when you let go
+            sl.release(do_adjust, adj_in + render_in, [state, result])
+        for ctl in (color, outline, one_fill):
+            ctl.input(do_adjust, adj_in + render_in, [state, result])
+        reset_btn.click(do_reset_adj, [adj_pick, state, page, table, upper, font, fill],
+                        [state, result] + adj_vals)
+        save_btn.click(do_save, [state, table], saved)
+        loaded.upload(do_load, [loaded, page], [prev, table, state, jp_box, active, adj_pick, split_pick])
 
     # load the models in the background while you pick a page
     threading.Thread(target=lambda: get_ai("auto"), daemon=True).start()
     if ocr_available():
         threading.Thread(target=get_ocr, daemon=True).start()
-    demo.launch(share=share)
+    OUT_DIR.mkdir(exist_ok=True)
+    demo.launch(share=share, allowed_paths=[str(OUT_DIR.resolve())])  # lets the project file be downloaded
 
 
 # ----------------------------------------------------------------- CLI
