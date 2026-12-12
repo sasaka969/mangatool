@@ -53,24 +53,10 @@ Python 3.10+ is recommended.
 
 ### 1. Create and activate a virtual environment
 
-**Windows (Command Prompt / CMD — like your screenshot):**
+**Windows (Command Prompt / CMD):**
 \`\`\`bat
 py -3 -m venv venv
 venv\Scripts\activate
-\`\`\`
-
-After activating, install the dependencies and launch the UI:
-
-\`\`\`bat
-python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
-python -m pip install gradio
-python mangatool.py ui
-\`\`\`
-
-Your terminal should show \`(venv)\` at the start of the prompt, for example:
-\`\`\`text
-(venv) G:\manga>python mangatool.py ui
 \`\`\`
 
 **Windows (PowerShell):**
@@ -79,17 +65,42 @@ py -3 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 \`\`\`
 
-**Linux / macOS:**
-```bash
+**Linux (Ubuntu / Debian):**
+
+First install Python and virtual-environment support. On other Linux distributions, use the equivalent package manager packages for Python 3, pip and venv.
+
+\`\`\`bash
+sudo apt update
+sudo apt install -y python3 python3-venv python3-pip
+\`\`\`
+
+Create and activate the virtual environment from the MangaTool project directory:
+
+\`\`\`bash
 python3 -m venv .venv
 source .venv/bin/activate
-```
+\`\`\`
+
+When activation succeeds, your shell prompt should begin with \`(.venv)\`. Keep it active while installing and running MangaTool.
+
 
 ### 2. Install the base dependencies
 
 ```bash
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
+```
+
+### Linux GPU support
+
+- **NVIDIA GPU:** install a compatible NVIDIA driver, then install the CUDA-enabled ONNX Runtime package with `python -m pip install onnxruntime-gpu`. The CUDA/cuDNN versions must be compatible with the installed ONNX Runtime build.
+- **CPU:** use `python -m pip install onnxruntime`. The classic detector also works without ONNX Runtime.
+- **AMD / Intel GPU:** the documented DirectML package is Windows-only. On Linux, use CPU mode unless you have configured a compatible ONNX Runtime execution provider separately.
+
+Check which execution provider MangaTool can see:
+
+```bash
+python mangatool.py devices
 ```
 
 ### 3. Install an ONNX Runtime option
