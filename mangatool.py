@@ -2,28 +2,40 @@
 MangaTool - detect manga speech bubbles, remove original lettering, read Japanese text,
 and typeset your English translation. This project is unfinished and open to contributions.
 
-INSTALL
+INSTALL BASE DEPENDENCIES
+  python -m pip install --upgrade pip
   python -m pip install -r requirements.txt
 
-Choose exactly ONE ONNX Runtime package for the AI detector:
-  python -m pip install onnxruntime-directml   # Windows GPU (NVIDIA / AMD / Intel)
-  python -m pip install onnxruntime-gpu        # NVIDIA CUDA
-  python -m pip install onnxruntime            # CPU only
+ONNX RUNTIME (choose ONE)
+  python -m pip install onnxruntime          # CPU (Windows, Linux, macOS)
+  python -m pip install onnxruntime-gpu      # NVIDIA CUDA (Windows / Linux)
+  python -m pip install onnxruntime-directml # Windows DirectML GPU only
 
-Optional:
-  python -m pip install -r requirements-ui.txt   # browser interface
+OPTIONAL
+  python -m pip install -r requirements-ui.txt   # Gradio browser UI
   python -m pip install -r requirements-ocr.txt  # Japanese OCR
-  python -m pip install torch --index-url https://download.pytorch.org/whl/cu124
-      # optional CUDA-enabled PyTorch example for NVIDIA OCR acceleration
+  # For NVIDIA OCR acceleration, install a PyTorch CUDA build compatible with your system.
 
-QUICK START (Windows Command Prompt / CMD, from the project folder)
-  py -3 -m venv venv                 # create the environment once
-  venv\\Scripts\\activate             # activate it; prompt should show (venv)
-  python -m pip install -r requirements.txt
-  python -m pip install gradio        # optional browser UI dependency
-  python mangatool.py ui              # launch the browser UI
+WINDOWS QUICK START (Command Prompt / CMD)
+  py -3 -m venv venv
+  venv\Scripts\activate
+  python -m pip install -r requirements-ui.txt
+  python -m pip install onnxruntime-gpu       # NVIDIA; or onnxruntime for CPU
+  python mangatool.py ui
 
-For PowerShell, activate with: .\\.venv\\Scripts\\Activate.ps1
+LINUX QUICK START (Ubuntu / Debian)
+  sudo apt update
+  sudo apt install -y python3 python3-venv python3-pip
+  python3 -m venv .venv
+  source .venv/bin/activate
+  python -m pip install --upgrade pip
+  python -m pip install -r requirements-ui.txt
+  python -m pip install onnxruntime           # CPU; use onnxruntime-gpu for NVIDIA CUDA
+  python mangatool.py ui
+
+The shell prompt should show (.venv) after activation. Keep the environment active
+while running MangaTool. On Linux, use python3 instead of python if your distribution
+does not provide a python alias.
 
 COMMANDS
   python mangatool.py ui [--share]
@@ -189,7 +201,7 @@ def hardware_report():
                                         "CoreMLExecutionProvider", "ROCMExecutionProvider")]
         lines.append(f"AI detector (onnxruntime {ort.__version__}): "
                      + (f"GPU via {', '.join(gpu)}" if gpu else
-                        "CPU only - pip install onnxruntime-directml (Windows) or onnxruntime-gpu (NVIDIA)"))
+                        "CPU only - install onnxruntime-gpu for NVIDIA CUDA, or onnxruntime for CPU"))
     except ImportError:
         lines.append("AI detector: not installed - pip install onnxruntime-directml (or onnxruntime-gpu)")
     if ocr_available():
@@ -251,11 +263,11 @@ class AIDetector:
         if not path.exists():
             _download_model(path)
         avail = ort.get_available_providers()
-        gpu_order = ["CUDAExecutionProvider", "DmlExecutionProvider", "CoreMLExecutionProvider"]
+        gpu_order = ["CUDAExecutionProvider", "DmlExecutionProvider", "CoreMLExecutionProvider"]  # Linux NVIDIA uses CUDAExecutionProvider
         wanted = [] if device == "cpu" else [p for p in gpu_order if p in avail]
         if device == "gpu" and not wanted:
             print("warning: no GPU support in onnxruntime; using the CPU. "
-                  "pip install onnxruntime-directml (Windows) or onnxruntime-gpu (NVIDIA)", file=sys.stderr)
+                  "pip install onnxruntime-gpu for NVIDIA CUDA, or onnxruntime for CPU", file=sys.stderr)
         so = ort.SessionOptions()
         so.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
         so.intra_op_num_threads = CPU_THREADS
@@ -381,7 +393,7 @@ def get_ai(device="auto", required=False):
                 _AI[device] = AIDetector(device)
             except ImportError:
                 _AI[device] = None
-                msg = ("AI detector needs onnxruntime:  pip install onnxruntime-directml  (Windows, any GPU)"
+                msg = ("AI detector needs onnxruntime:  pip install onnxruntime-gpu (NVIDIA CUDA) or onnxruntime (CPU)"
                        "  or  pip install onnxruntime-gpu  (NVIDIA)  or  pip install onnxruntime  (CPU)")
             except Exception as e:
                 _AI[device] = None
