@@ -19,11 +19,22 @@ FONT_URL = ("https://raw.githubusercontent.com/google/fonts/main/ofl/comicneue/"
             "ComicNeue-BoldItalic.ttf")  # Comic Neue, SIL Open Font License
 
 
+# Used first, in this order, if the file is in ./fonts. Move a name to the top to change the default.
+DEFAULT_FONTS = ["CC_Wild_Words_Roman", "CC_Wild_Words_Italic", "CC_Wild_Words_Bold_Italic", "animeace2_ital"]
+
+
+def list_fonts():
+    """Every font in ./fonts, the preferred ones first."""
+    dirs = [HERE / "fonts", Path("fonts")]
+    found = {p.resolve(): p for d in dirs if d.is_dir() for p in sorted(d.glob("*.[to]tf"))}
+    rank = {name.lower(): i for i, name in enumerate(DEFAULT_FONTS)}
+    return sorted(found.values(), key=lambda p: rank.get(p.stem.lower(), len(rank)))
+
+
 def find_font(user_font=None):
     if user_font:
         return str(user_font)
-    dirs = [HERE / "fonts", Path("fonts")]
-    local = [p for d in dirs if d.is_dir() for p in sorted(d.glob("*.[to]tf"))]
+    local = list_fonts()
     if not local:  # first run: fetch a free comic font so the text looks like a real scan
         try:
             (HERE / "fonts").mkdir(exist_ok=True)

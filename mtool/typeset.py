@@ -169,6 +169,7 @@ def layout(bubble, text, font_path, upper=True):
 
     Results are cached, so moving or recolouring text does not fit everything again.
     """
+    text = text.replace("\u2014", "--")  # many comic fonts have no long dash
     adj = dict(bubble.get("adj") or {})
     fit = _fit(tuple(bubble["bbox"]), tuple(map(tuple, bubble["contour"])), bubble.get("kind") == "free",
                float(adj.get("pad", 0)), text, str(font_path), upper)

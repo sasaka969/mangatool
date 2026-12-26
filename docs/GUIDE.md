@@ -55,7 +55,9 @@ Type in the **english** column, then click **2. Render page**. Pages are saved i
 - `-`: the bubble is never touched.
 - **UPPERCASE**: capital letters.
 - **Erase whole bubble**: also clears bubbles with no English.
-- **Font**: add your own `.ttf` or `.otf`.
+- **Font**: pick from the menu, or add your own `.ttf` / `.otf`. Put fonts in the `fonts/` folder to keep them
+  in the menu. Font files are not included: get them from their makers and follow their licences.
+  Many comic fonts have no `♥`, `♪` or `~`.
 
 ## 6. Adjust the text
 

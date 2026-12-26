@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.3
+
+### Added
+- **Font** menu in the web page listing every font in `fonts/`.
+
+### Changed
+- CC Wild Words or Anime Ace are used by default when you have them in `fonts/`.
+- A long dash is written as `--`, because many comic fonts lack that character.
+
 ## 0.2.2
 
 ### Fixed

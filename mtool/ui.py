@@ -9,6 +9,7 @@ from .manual import CUSTOM_MODES, CUSTOM_TYPES, custom_region, new_strokes, stro
 from .config import OUT_DIR
 from .split import auto_cut, merge_pieces, renumber_groups, split_bubble
 from .classic import bubble_at
+from .fonts import find_font, list_fonts
 from .detect import REGISTRY, detect
 from .ai import get_ai
 from .ocr import get_ocr, jp_lines, ocr_available, ocr_bubbles, read_any
@@ -348,7 +349,11 @@ def launch_ui(share=False):
         with gr.Row():
             upper = gr.Checkbox(value=True, label="UPPERCASE")
             fill = gr.Checkbox(value=False, label="Erase whole bubble (also clears bubbles whose English is empty; type - to skip a bubble)")
-            font = gr.File(label="Font (.ttf/.otf, optional)", type="filepath")
+            with gr.Column():
+                first = find_font()  # may download the free font on the very first run
+                choices = [(p.stem.replace("_", " "), str(p)) for p in list_fonts()] or [(Path(first).stem, first)]
+                font_pick = gr.Dropdown(choices, value=first, label="Font")
+                font = gr.File(label="Add another font (.ttf/.otf, optional)", type="filepath")
         render_btn = gr.Button("2. Render page", variant="primary")
 
         with gr.Accordion("Adjust text placement: pick a bubble, drag a slider, the page re-renders when you let go",
@@ -397,7 +402,7 @@ def launch_ui(share=False):
         used_lines = gr.State(None)
         boxes = [prev, table, state, jp_box, active, adj_pick, split_pick]  # what every add / remove / detect refreshes
         adj_in = [adj_pick, dx, dy, scale, spacing, angle, pad, color, outline, one_fill]
-        render_in = [state, page, table, upper, font, fill]
+        render_in = [state, page, table, upper, font_pick, fill]
         adj_vals = [dx, dy, scale, spacing, angle, pad, color, outline, one_fill]
 
         page.change(lambda img: (img, None), page, [editor, used_lines])  # the drawing box shows the page
@@ -414,13 +419,20 @@ def launch_ui(share=False):
         active.input(do_set_active, [page, active, state, table], [prev, table, state])
         all_btn.click(lambda i, b, r: do_all(i, b, r, True), [page, state, table], [prev, table, state, active])
         none_btn.click(lambda i, b, r: do_all(i, b, r, False), [page, state, table], [prev, table, state, active])
-        render_btn.click(do_render, [page, table, state, upper, font, fill], result)
+        def add_font(path):
+            if not path:
+                return skip()
+            extra = (Path(path).stem.replace("_", " "), path)
+            return gr.Dropdown(choices=choices + [extra], value=path)
+
+        font.change(add_font, font, font_pick)
+        render_btn.click(do_render, [page, table, state, upper, font_pick, fill], result)
         adj_pick.change(load_adj, [adj_pick, state], adj_vals)
         for sl in (dx, dy, scale, spacing, angle, pad):  # slider: re-render when you let go
             sl.release(do_adjust, adj_in + render_in, [state, result])
         for ctl in (color, outline, one_fill):
             ctl.input(do_adjust, adj_in + render_in, [state, result])
-        reset_btn.click(do_reset_adj, [adj_pick, state, page, table, upper, font, fill],
+        reset_btn.click(do_reset_adj, [adj_pick, state, page, table, upper, font_pick, fill],
                         [state, result] + adj_vals)
         save_btn.click(do_save, [state, table], saved)
         loaded.upload(do_load, [loaded, page], [prev, table, state, jp_box, active, adj_pick, split_pick])
