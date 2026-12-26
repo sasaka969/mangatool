@@ -47,93 +47,32 @@ If you want to use it, improve it, or change things, you're welcome to do so. Th
 - **CLI batch processing** for individual pages and folders.
 - **Hardware report** for CPU threads, ONNX Runtime providers, OCR availability and RAM.
 
+## What's new in 0.2.0
+
+- One command to start: the first run offers to set everything up, even on a Python too new for the AI libraries.
+- Much faster re-rendering when you move or restyle text.
+- Folder rendering works on several pages at once.
+- Better **Auto split**, and a new **Undo split** button.
+- Code split into small modules (`mtool/`), so new features are easier to add.
+
+Full list in [CHANGELOG.md](CHANGELOG.md). Older versions stay available under **Releases**.
+
 ## Quick start
 
-Python 3.10+ is recommended.
+Install Python 3.10 or newer, then download this project (**Code > Download ZIP**) and unzip it.
 
-### 1. Create and activate a virtual environment
-
-**Windows (Command Prompt / CMD):**
-```bat
-py -3 -m venv venv
-venv\Scripts\activate
-```
-
-**Windows (PowerShell):**
-```powershell
-py -3 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-```
-
-**Linux (Ubuntu / Debian):**
-
-First install Python and virtual-environment support. On other Linux distributions, use the equivalent package manager packages for Python 3, pip and venv.
-
-```bash
-sudo apt update
-sudo apt install -y python3 python3-venv python3-pip
-```
-
-Create and activate the virtual environment from the MangaTool project directory:
-
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-```
-
-When activation succeeds, your shell prompt should begin with \`(.venv)\`. Keep it active while installing and running MangaTool.
-
-
-### 2. Install the base dependencies
-
-```bash
-python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
-```
-
-### Linux GPU support
-
-- **NVIDIA GPU:** install a compatible NVIDIA driver, then install the CUDA-enabled ONNX Runtime package with `python -m pip install onnxruntime-gpu`. The CUDA/cuDNN versions must be compatible with the installed ONNX Runtime build.
-- **CPU:** use `python -m pip install onnxruntime`. The classic detector also works without ONNX Runtime.
-- **AMD / Intel GPU:** the documented DirectML package is Windows-only. On Linux, use CPU mode unless you have configured a compatible ONNX Runtime execution provider separately.
-
-Check which execution provider MangaTool can see:
-
-```bash
-python mangatool.py devices
-```
-
-### 3. Install an ONNX Runtime option
-
-Choose **one** option:
-
-| Setup | Install |
+| System | Start |
 |---|---|
-| CPU only | `python -m pip install onnxruntime` |
-| Windows, DirectML GPU (NVIDIA / AMD / Intel) | `python -m pip install onnxruntime-directml` |
-| NVIDIA CUDA GPU | `python -m pip install onnxruntime-gpu` |
+| Windows | double-click `run.bat` |
+| Linux / macOS | `bash run.sh` |
+| Any | `python mangatool.py` |
 
-For GPU support, install the runtime appropriate for your system and driver/CUDA setup. If GPU initialization fails, MangaTool is designed to fall back to CPU where possible.
+The first run asks `[Y/n]` and installs into a private `.venv` folder. It needs internet.
 
-### 4. Optional features
-
-**Browser UI:**
-```bash
-python -m pip install gradio
-```
-
-**Japanese OCR:**
-```bash
-python -m pip install manga-ocr
-```
-
-For NVIDIA GPU acceleration with the OCR model, install a compatible CUDA-enabled PyTorch build first. The original script documents this example for CUDA 12.4:
-
-```bash
-python -m pip install torch --index-url https://download.pytorch.org/whl/cu124
-```
-
-PyTorch/CUDA compatibility changes over time; check the official PyTorch installation selector if this exact build does not match your system.
+- **Japanese reader (optional, large):** `python mangatool.py setup --ocr`
+- **NVIDIA GPU on Linux:** in your environment, replace `onnxruntime` with `onnxruntime-gpu[cuda,cudnn]`.
+- **NVIDIA GPU for the Japanese reader:** install the CUDA build of PyTorch from the official PyTorch selector.
+- **Ubuntu / Debian:** you may need `sudo apt install python3-venv` first.
 
 ## Launch the browser UI
 
@@ -317,18 +256,14 @@ Edit only the `en` values for the normal workflow. Keep an empty string to leave
 ## Project structure
 
 ```text
-mangatool/
-├── .github/
-│   └── ISSUE_TEMPLATE/
-│       └── bug_report.md
-├── .gitignore
-├── LICENSE-NOTICE.md
-├── README.md
-├── mangatool.py
-├── requirements.txt
-├── requirements-ocr.txt
-└── requirements-ui.txt
+mangatool.py      launcher (sets up and starts the program)
+mtool/            the program: detection, cleaning, typesetting, OCR, web UI, commands
+tests/            smoke test
+run.bat, run.sh   start scripts
 ```
+
+To add a detector, decorate a function with `@register_detector("name", "Label")` in `mtool/detect.py`.
+To add a command, use `@command(...)` in `mtool/cli.py`.
 
 ## Contributing
 
