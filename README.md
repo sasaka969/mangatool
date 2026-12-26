@@ -74,6 +74,11 @@ The first run asks `[Y/n]` and installs into a private `.venv` folder. It needs 
 - **NVIDIA GPU for the Japanese reader:** install the CUDA build of PyTorch from the official PyTorch selector.
 - **Ubuntu / Debian:** you may need `sudo apt install python3-venv` first.
 
+## Log file
+
+Errors and warnings are saved with date and time in `logs/mangatool.log`. Attach it when you report a problem.
+It can contain file paths with your user name, so read it before sharing. Output of the installer itself is not saved.
+
 ## Launch the browser UI
 
 ```bash

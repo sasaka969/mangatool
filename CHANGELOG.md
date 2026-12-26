@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+
+- Errors, warnings and messages are saved to `logs/mangatool.log`.
+
 ## 0.2.0
 
 - Start with `python mangatool.py`, `run.bat` or `run.sh`; automatic setup of a private environment.

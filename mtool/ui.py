@@ -1,3 +1,4 @@
+import sys
 import json
 import threading
 import time
@@ -24,6 +25,11 @@ ADJ_DEFAULT = {"dx": 0, "dy": 0, "scale": 1.0, "spacing": 1.0, "angle": 0, "pad"
 
 def launch_ui(share=False):
     import gradio as gr
+
+    def warn(message):
+        print("warning:", message, file=sys.stderr)  # so that it reaches the log file
+        gr.Warning(message)
+
     DETECTORS = {label: name for name, (label, _) in REGISTRY.items()}
     skip = getattr(gr, "skip", gr.update)
 
@@ -62,7 +68,7 @@ def launch_ui(share=False):
         try:
             bubbles = detect(bgr, detector=DETECTORS[det_name], conf=conf)
         except RuntimeError as e:  # AI picked but not installed / model missing: carry on with the classic detector
-            gr.Warning(f"{e}\n\nUsing the classic detector for this page instead.")
+            warn(f"{e}\n\nUsing the classic detector for this page instead.")
             bubbles = detect(bgr, detector="classic")
         print(f"Found {len(bubbles)} bubbles in {time.time() - t:.2f}s")
         return (show(bgr, bubbles), table_rows(bubbles), bubbles, "", *pickers(bubbles))
@@ -94,7 +100,7 @@ def launch_ui(share=False):
 
     def soft(msg, n):
         """Show a quiet warning and leave every box as it is (a hard error would blank them all)."""
-        gr.Warning(msg)
+        warn(msg)
         return tuple(skip() for _ in range(n))
 
     def do_add_click(img, bubbles, rows, use_ocr, evt: gr.SelectData):

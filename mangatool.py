@@ -6,14 +6,19 @@
     python mangatool.py setup        (re)install the private environment
     python mangatool.py setup --ocr  also install the Japanese reader (large download)
 
+Errors and warnings are saved in logs/mangatool.log.
+
 This file uses only the standard library, so it runs even on a Python that is too new
 (or too empty) for the AI libraries. The program itself lives in the mtool folder.
 """
 import importlib.util
 import os
+import platform
 import shutil
 import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -21,6 +26,49 @@ ENV = ROOT / ".venv"
 BOOT = ROOT / ".venv-boot"
 READY = ENV / ".mangatool-ready"
 PYTHON_VERSION = "3.13"  # every dependency ships builds for it; raise when they all support newer
+
+
+LOG = ROOT / "logs" / "mangatool.log"
+
+
+class Tee:
+    """Show text in the window as usual, and also save each line with its time."""
+
+    def __init__(self, stream, log, lock):
+        self.stream, self.log, self.lock, self.line = stream, log, lock, ""
+
+    def write(self, text):
+        if self.stream:
+            self.stream.write(text)
+        with self.lock:
+            *lines, self.line = (self.line + text).split("\n")
+            for line in lines:
+                line = line.split("\r")[-1].rstrip()
+                if line and "gradio.live" not in line:  # never save a public share link
+                    self.log.write(time.strftime("%Y-%m-%d %H:%M:%S  ") + line + "\n")
+            self.log.flush()
+        return len(text)
+
+    def flush(self):
+        if self.stream:
+            self.stream.flush()
+
+    def __getattr__(self, name):
+        return getattr(self.stream, name)
+
+
+def start_log(args):
+    try:
+        LOG.parent.mkdir(exist_ok=True)
+        if LOG.exists() and LOG.stat().st_size > 1_000_000:  # keep it small: one old copy
+            os.replace(LOG, LOG.with_suffix(".old.log"))
+        log = open(LOG, "a", encoding="utf-8", errors="replace")
+    except OSError:
+        return  # read-only folder: run without a log
+    log.write(f"\n=== {time.strftime('%Y-%m-%d %H:%M:%S')} | {platform.platform()} | "
+              f"Python {platform.python_version()} | {' '.join(args) or 'ui'} ===\n")
+    lock = threading.Lock()
+    sys.stdout, sys.stderr = Tee(sys.stdout, log, lock), Tee(sys.stderr, log, lock)
 
 
 def env_python(env):
@@ -95,6 +143,7 @@ def start(args):
 
 if __name__ == "__main__":
     double_clicked = len(sys.argv) == 1 and os.name == "nt"
+    start_log(sys.argv[1:])
     try:
         code = start(sys.argv[1:])
     except KeyboardInterrupt:
