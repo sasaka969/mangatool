@@ -47,7 +47,13 @@ If you want to use it, improve it, or change things, you're welcome to do so. Th
 - **CLI batch processing** for individual pages and folders.
 - **Hardware report** for CPU threads, ONNX Runtime providers, OCR availability and RAM.
 
-## What's new in 0.2.0
+## What's new in 0.2.2
+
+- Fixed: the drawing box could stay loading for ever after **Add this bubble** or a split.
+- Red lines you already used stay visible and are ignored.
+- New detailed [User guide](docs/GUIDE.md) with troubleshooting.
+
+## What was new in 0.2.0
 
 - One command to start: the first run offers to set everything up, even on a Python too new for the AI libraries.
 - Much faster re-rendering when you move or restyle text.
@@ -94,6 +100,8 @@ python mangatool.py ui --share
 ```
 
 ### Browser workflow
+
+Every button and slider is explained in the [User guide](docs/GUIDE.md).
 
 1. Upload a manga page. The drawing editor is populated with the page too.
 2. Choose **Auto**, **AI model**, **Classic**, or **AI + classic**, then click **Detect bubbles**.

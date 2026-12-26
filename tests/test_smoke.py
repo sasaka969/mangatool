@@ -8,6 +8,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from mtool import detect, render  # noqa: E402
+from mtool.manual import new_strokes  # noqa: E402
 
 
 class Smoke(unittest.TestCase):
@@ -22,6 +23,16 @@ class Smoke(unittest.TestCase):
         self.assertEqual(len(bubbles), 1)
         bubbles[0]["en"] = "Hello there"
         self.assertEqual(render(page, bubbles).size, (1100, 1500))
+
+    def test_only_new_lines_are_used(self):
+        used = np.zeros((200, 200), np.uint8)
+        cv2.line(used, (10, 100), (190, 100), 1, 8)  # an old red line
+        both = used.copy()
+        cv2.line(both, (100, 10), (100, 190), 1, 8)  # a new one crossing it
+        new = new_strokes(both, used)
+        self.assertEqual(new[100, 30], 0)  # old line ignored
+        self.assertEqual(new[100, 100], 1)  # no gap where they cross
+        self.assertEqual(new[30, 100], 1)
 
 
 if __name__ == "__main__":

@@ -5,7 +5,7 @@ import time
 from pathlib import Path
 import cv2
 from PIL import Image
-from .manual import CUSTOM_MODES, CUSTOM_TYPES, custom_region, strokes_from_editor, to_bgr
+from .manual import CUSTOM_MODES, CUSTOM_TYPES, custom_region, new_strokes, strokes_from_editor, to_bgr
 from .config import OUT_DIR
 from .split import auto_cut, merge_pieces, renumber_groups, split_bubble
 from .classic import bubble_at
@@ -21,6 +21,9 @@ from .render import render
 
 ADJ_DEFAULT = {"dx": 0, "dy": 0, "scale": 1.0, "spacing": 1.0, "angle": 0, "pad": 0.0,
                "color": "black", "outline": "auto", "fill": False}
+
+
+ALREADY_USED = "Those red lines were already used. Draw a new one (or press Undo in the drawing box first)."
 
 
 def launch_ui(share=False):
@@ -112,15 +115,19 @@ def launch_ui(share=False):
             return soft("No closed white bubble there. Use the drawing box below to draw around it instead.", 7)
         return add_bubble(bgr, b, bubbles, rows, use_ocr)
 
-    def do_add_drawn(img, drawn, mode, ttype, bubbles, rows, use_ocr):
+    def do_add_drawn(img, drawn, mode, ttype, bubbles, rows, use_ocr, used):
         if img is None:
             return soft("Upload a page first.", 8)
         bgr = to_bgr(img)
+        mask = strokes_from_editor(drawn, bgr.shape[:2])
+        new = new_strokes(mask, used)
+        if mask is not None and mask.any() and not new.any():
+            return soft(ALREADY_USED, 8)
         try:
-            b = custom_region(bgr, strokes_from_editor(drawn, bgr.shape[:2]), mode, ttype)
+            b = custom_region(bgr, new, mode, ttype)
         except ValueError as e:
             return soft(str(e), 8)
-        return (*add_bubble(bgr, b, bubbles, rows, use_ocr), img)  # last item: clear the drawing
+        return (*add_bubble(bgr, b, bubbles, rows, use_ocr), mask)  # last item: these lines are now used
 
     def do_remove(img, ids_text, bubbles, rows):
         if img is None or not bubbles:
@@ -148,7 +155,7 @@ def launch_ui(share=False):
                 gr.CheckboxGroup(value=[str(b["id"]) for b in bubbles if value]))
 
     # ---------------- split a joined bubble ----------------
-    def do_split(img, drawn, pick, bubbles, rows, use_ocr, auto):
+    def do_split(img, drawn, pick, bubbles, rows, use_ocr, used, auto):
         if img is None or not bubbles:
             return soft("Detect bubbles first.", 8)
         b = find(bubbles, pick)
@@ -164,7 +171,10 @@ def launch_ui(share=False):
                                      "where it should be cut (in the drawing box), then press "
                                      "'Split along my line'.")
             else:
-                cut = strokes_from_editor(drawn, bgr.shape[:2])
+                mask = strokes_from_editor(drawn, bgr.shape[:2])
+                cut = new_strokes(mask, used)
+                if mask is not None and mask.any() and not cut.any():
+                    raise ValueError(ALREADY_USED)
                 if cut is None or not cut.any():
                     raise ValueError("Draw a line across the bubble first (in the drawing box), "
                                      "from one side of the bubble to the other.")
@@ -181,7 +191,7 @@ def launch_ui(share=False):
         renumber_groups(bubbles)
         gr.Info(f"Split into {len(parts)} using {how}. Not right? Press 'Undo split' and draw your own line.")
         return (show(bgr, bubbles), table_rows(bubbles, rows), bubbles, jp_lines(bubbles),
-                *pickers(bubbles, str(parts[0]["id"])), img)
+                *pickers(bubbles, str(parts[0]["id"])), used if auto else mask)
 
     def do_merge(img, pick, bubbles, rows):
         if img is None or not bubbles:
@@ -311,8 +321,9 @@ def launch_ui(share=False):
                 remove_btn = gr.Button("Delete", scale=1)
             gr.Markdown("**Add a bubble the detector missed.** Paint on the page below with the brush: "
                         "**tap** inside the bubble, **scribble** over its text, or **draw a closed outline** "
-                        "around it (a small gap is fine). Then press *Add*. Use the eraser to undo a stroke.")
-            editor = gr.ImageEditor(label="Draw here", type="numpy", sources=[], transforms=[], format="png",
+                        "around it (a small gap is fine). Then press *Add*. Red lines you have used stay visible and are "
+                        "ignored from then on; **Undo** or the eraser removes them.")
+            editor = gr.ImageEditor(label="Draw here", elem_id="draw-box", type="numpy", sources=[], transforms=[], format="png",
                                     brush=gr.Brush(default_size=8, colors=["#ff0000"], default_color="#ff0000",
                                                    color_mode="fixed"))
             with gr.Row():
@@ -381,21 +392,24 @@ def launch_ui(share=False):
 
         read_btn.click(do_read, [crop], read_out)
         state = gr.State([])
+        # Red lines already turned into a bubble or a cut. The drawing box is never written to after a
+        # page is loaded: doing that left it "loading" for ever or lost the next line.
+        used_lines = gr.State(None)
         boxes = [prev, table, state, jp_box, active, adj_pick, split_pick]  # what every add / remove / detect refreshes
         adj_in = [adj_pick, dx, dy, scale, spacing, angle, pad, color, outline, one_fill]
         render_in = [state, page, table, upper, font, fill]
         adj_vals = [dx, dy, scale, spacing, angle, pad, color, outline, one_fill]
 
-        page.change(lambda img: img, page, editor)  # the drawing box shows the page
+        page.change(lambda img: (img, None), page, [editor, used_lines])  # the drawing box shows the page
         detect_btn.click(do_detect, [page, det, conf], boxes).then(
             do_ocr, [page, ocr, state, table], [table, state, jp_box])
         prev.select(do_add_click, [page, state, table, ocr], boxes)
-        add_btn.click(do_add_drawn, [page, editor, mode, ttype, state, table, ocr], boxes + [editor])
+        add_btn.click(do_add_drawn, [page, editor, mode, ttype, state, table, ocr, used_lines], boxes + [used_lines])
         remove_btn.click(do_remove, [page, remove_ids, state, table], [prev, table, state, jp_box, remove_ids,
                                                                       active, adj_pick, split_pick])
-        split_in = [page, editor, split_pick, state, table, ocr]
-        auto_split_btn.click(lambda *a: do_split(*a, True), split_in, boxes + [editor], api_name="auto_split")
-        line_split_btn.click(lambda *a: do_split(*a, False), split_in, boxes + [editor], api_name="line_split")
+        split_in = [page, editor, split_pick, state, table, ocr, used_lines]
+        auto_split_btn.click(lambda *a: do_split(*a, True), split_in, boxes + [used_lines], api_name="auto_split")
+        line_split_btn.click(lambda *a: do_split(*a, False), split_in, boxes + [used_lines], api_name="line_split")
         merge_btn.click(do_merge, [page, split_pick, state, table], boxes, api_name="merge_split")
         active.input(do_set_active, [page, active, state, table], [prev, table, state])
         all_btn.click(lambda i, b, r: do_all(i, b, r, True), [page, state, table], [prev, table, state, active])

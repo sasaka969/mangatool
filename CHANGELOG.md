@@ -1,8 +1,24 @@
 # Changelog
 
+## 0.2.2
+
+### Fixed
+- The **Draw here** box could stay loading for ever after adding a drawn bubble or splitting one, and the next line could be lost. The program no longer writes the page back into the box.
+
+### Changed
+- Red lines that were already used stay on screen and are ignored. **Undo** or the eraser removes them.
+- Drawing the same spot again shows a warning until the old line is removed.
+
+### Added
+- Detailed user guide (`docs/GUIDE.md`).
+- A test for the new line handling.
+
 ## 0.2.1
 
-- Errors, warnings and messages are saved to `logs/mangatool.log`.
+### Added
+- Log file `logs/mangatool.log` with date and time: messages, warnings, errors and crash details, including warnings shown in the browser.
+- Each run starts with your system, Python version and command.
+- The log is limited to about 1 MB, with one older copy. Public share links are not saved.
 
 ## 0.2.0
 

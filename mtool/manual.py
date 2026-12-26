@@ -43,6 +43,17 @@ def strokes_from_editor(value, shape):
     return mask
 
 
+def new_strokes(mask, used):
+    """Only what was drawn since the last time: old red lines stay on the screen but are ignored."""
+    if mask is None or used is None or used.shape != mask.shape:
+        return mask
+    new = mask & (1 - used)
+    if new.any():  # mend small gaps where a new line crosses an old one
+        kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (25, 25))
+        new |= cv2.morphologyEx(new, cv2.MORPH_CLOSE, kernel) & mask
+    return new
+
+
 def _fill_holes(m):
     """Pixels completely enclosed by the strokes in m (the inside of a closed outline)."""
     H, W = m.shape
