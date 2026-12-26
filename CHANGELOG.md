@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.4
+
+### Added
+- `♥`, `♪`, `~` and other characters missing from your font are borrowed from another font.
+
 ## 0.2.3
 
 ### Added
