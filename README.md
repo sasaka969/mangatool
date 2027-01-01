@@ -27,7 +27,22 @@ Works as a **Windows desktop app** and in your **web browser**.
 
 1. **Open** pages, a folder or a CBZ, or drag them into the window.
 2. Press **Detect** (`Ctrl+D`). This finds where the text is, so only those places get cleaned.
-3. Press **Read Japanese** (`Ctrl+R`) to turn the lettering into text you can copy.
+3. ### Important: Text Outside Speech Bubbles
+
+MangaTool is primarily designed for dialogue inside speech bubbles.
+
+It is **not recommended to automatically erase or replace**:
+
+- Page titles and chapter headings.
+- Narration and text boxes.
+- Page notes and side comments.
+- Captions and sound effects (SFX).
+- Other text that appears without a speech bubble.
+
+These elements often overlap artwork or use unusual fonts and layouts. Automatic detection and cleanup may damage the artwork or remove parts of the page.
+
+**For the best results, focus on speech bubbles.** If you need to edit text outside bubbles, inspect the area carefully and make corrections manually.
+4. Press **Read Japanese** (`Ctrl+R`) to turn the lettering into text you can copy.
 
 ![Desktop app after detecting and reading a page](docs/images/desktop-detected.png)
 
@@ -76,6 +91,21 @@ If something is missed, try the **AI + classic** detector or lower **AI confiden
 
 ![Fixing boxes and typing English](docs/images/web-2-fix.png)
 
+### Important: Text Outside Speech Bubbles
+
+MangaTool is primarily designed for dialogue inside speech bubbles.
+
+It is **not recommended to automatically erase or replace**:
+
+- Page titles and chapter headings.
+- Narration and text boxes.
+- Page notes and side comments.
+- Captions and sound effects (SFX).
+- Other text that appears without a speech bubble.
+
+These elements often overlap artwork or use unusual fonts and layouts. Automatic detection and cleanup may damage the artwork or remove parts of the page.
+
+**For the best results, focus on speech bubbles.** If you need to edit text outside bubbles, inspect the area carefully and make corrections manually.
 ### 3. Render and adjust
 
 Press **Render page**. This erases the Japanese and writes your English. If a line sits badly, pick the bubble
