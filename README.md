@@ -26,27 +26,18 @@ Works as a **Windows desktop app** and in your **web browser**.
 ## How to use: desktop app
 
 1. **Open** pages, a folder or a CBZ, or drag them into the window.
-2. Press **Detect** (`Ctrl+D`) to find the bubbles.
-### Important: Text Outside Speech Bubbles
+2. Press **Detect** (`Ctrl+D`). This finds where the text is, so only those places get cleaned.
+3. Press **Read Japanese** (`Ctrl+R`) to turn the lettering into text you can copy.
 
-MangaTool is primarily designed for dialogue inside speech bubbles.
+![Desktop app after detecting and reading a page](docs/images/desktop-detected.png)
 
-It is **not recommended to automatically erase or replace**:
+Each number is one bubble, in reading order. The list on the right shows the Japanese, and **Original** shows
+the selected bubble close up so you can check the reading. Pink is the selected bubble.
 
-- Page titles and chapter headings.
-- Narration and text boxes.
-- Page notes and side comments.
-- Captions and sound effects (SFX).
-- Other text that appears without a speech bubble.
-
-These elements often overlap artwork or use unusual fonts and layouts. Automatic detection and cleanup may damage the artwork or remove parts of the page.
-
-**For the best results, focus on speech bubbles.** If you need to edit text outside bubbles, inspect the area carefully and make corrections manually.
-3. Fix mistakes: **Box** (`M`) adds a missed bubble, to remove one, click it on the page and press `Delete`.
-4. Press **Read Japanese** (`Ctrl+R`).
+4. **Fix mistakes.** **Box** (`M`) adds a missed bubble. To remove one, click it and press `Delete`.
 5. Type English in **Translation**. `Ctrl+Enter` goes to the next bubble.
    Or press **Copy all Japanese**, translate it elsewhere, then copy the numbered lines and press **Paste translations**.
-6. Move, resize or rotate the text with **Move** (`V`).
+6. Use **Move** (`V`) if text sits wrong: drag to move, corner to resize, knob to rotate.
 7. **Export** as images, CBZ or PDF.
 
 **Translate** and **Translate all** are optional. Set your AI service, model and key in **Settings > Translation settings**.
@@ -66,26 +57,38 @@ Your work is saved in a `.json` file beside each page.
 
 ## How to use: web version
 
-1. Upload a page and press **Detect bubbles**.
-2. Untick wrong bubbles, or draw over a missed one and press **Add this bubble**.
-### Important: Text Outside Speech Bubbles
+### 1. Upload and detect
 
-MangaTool is primarily designed for dialogue inside speech bubbles.
+Drop a page on the left and press **Detect bubbles**. The right side shows what was found, so you can catch
+mistakes before any lettering is erased. Green outlines are speech bubbles. Orange boxes are text outside
+bubbles, such as side remarks and sound effects.
 
-It is **not recommended to automatically erase or replace**:
+![Original page and detected bubbles](docs/images/web-1-detect.png)
 
-- Page titles and chapter headings.
-- Narration and text boxes.
-- Page notes and side comments.
-- Captions and sound effects (SFX).
-- Other text that appears without a speech bubble.
+If something is missed, try the **AI + classic** detector or lower **AI confidence**.
 
-These elements often overlap artwork or use unusual fonts and layouts. Automatic detection and cleanup may damage the artwork or remove parts of the page.
+### 2. Fix the boxes and type English
 
-**For the best results, focus on speech bubbles.** If you need to edit text outside bubbles, inspect the area carefully and make corrections manually.
-3. Type English in the **english** column of the table.
-4. Press **Render page**. The picture is saved in `app/output/`.
-5. Use **Adjust text placement** if text sits wrong.
+- **Untick** a number to leave that bubble alone, or **Delete** it for good.
+- **Draw** on a missed bubble and press **Add this bubble**.
+- **Auto split** separates two joined bubbles, so each gets its own text.
+- Type your translation in the **english** column. Empty means the Japanese stays. `-` protects a bubble.
+
+![Fixing boxes and typing English](docs/images/web-2-fix.png)
+
+### 3. Render and adjust
+
+Press **Render page**. This erases the Japanese and writes your English. If a line sits badly, pick the bubble
+under **Adjust text placement** and change position, size, spacing, rotation or colour.
+
+![Render button and text placement sliders](docs/images/web-3-adjust.png)
+
+### 4. Check the result
+
+Look over the whole page, then download it (it is also saved in `app/output/`). Here `TEST` was typed as sample
+text, and boxes with no English kept their Japanese. **Save project** keeps your boxes and text for later.
+
+![Finished page with sample text](docs/images/web-4-result.png)
 
 Closing the browser tab does not stop it. Close the black window to stop.
 Every button is explained in the [user guide](app/docs/GUIDE.md).
