@@ -440,8 +440,6 @@ def launch_ui(share=False):
         loaded.upload(do_load, [loaded, page], [prev, table, state, jp_box, active, adj_pick, split_pick])
 
     # load the models in the background while you pick a page
-    threading.Thread(target=lambda: get_ai("auto"), daemon=True).start()
-    if ocr_available():
-        threading.Thread(target=get_ocr, daemon=True).start()
+
     OUT_DIR.mkdir(exist_ok=True)
     demo.launch(share=share, inbrowser=True, allowed_paths=[str(OUT_DIR.resolve())])  # lets the project file be downloaded
