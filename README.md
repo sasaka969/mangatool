@@ -27,6 +27,21 @@ Works as a **Windows desktop app** and in your **web browser**.
 
 1. **Open** pages, a folder or a CBZ, or drag them into the window.
 2. Press **Detect** (`Ctrl+D`) to find the bubbles.
+### Important: Text Outside Speech Bubbles
+
+MangaTool is primarily designed for dialogue inside speech bubbles.
+
+It is **not recommended to automatically erase or replace**:
+
+- Page titles and chapter headings.
+- Narration and text boxes.
+- Page notes and side comments.
+- Captions and sound effects (SFX).
+- Other text that appears without a speech bubble.
+
+These elements often overlap artwork or use unusual fonts and layouts. Automatic detection and cleanup may damage the artwork or remove parts of the page.
+
+**For the best results, focus on speech bubbles.** If you need to edit text outside bubbles, inspect the area carefully and make corrections manually.
 3. Fix mistakes: **Box** (`M`) adds a missed bubble, to remove one, click it on the page and press `Delete`.
 4. Press **Read Japanese** (`Ctrl+R`).
 5. Type English in **Translation**. `Ctrl+Enter` goes to the next bubble.
@@ -53,6 +68,21 @@ Your work is saved in a `.json` file beside each page.
 
 1. Upload a page and press **Detect bubbles**.
 2. Untick wrong bubbles, or draw over a missed one and press **Add this bubble**.
+### Important: Text Outside Speech Bubbles
+
+MangaTool is primarily designed for dialogue inside speech bubbles.
+
+It is **not recommended to automatically erase or replace**:
+
+- Page titles and chapter headings.
+- Narration and text boxes.
+- Page notes and side comments.
+- Captions and sound effects (SFX).
+- Other text that appears without a speech bubble.
+
+These elements often overlap artwork or use unusual fonts and layouts. Automatic detection and cleanup may damage the artwork or remove parts of the page.
+
+**For the best results, focus on speech bubbles.** If you need to edit text outside bubbles, inspect the area carefully and make corrections manually.
 3. Type English in the **english** column of the table.
 4. Press **Render page**. The picture is saved in `app/output/`.
 5. Use **Adjust text placement** if text sits wrong.
