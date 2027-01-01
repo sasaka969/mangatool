@@ -60,6 +60,9 @@ def window():
     tk.Label(root, text="MangaTool", font=("Segoe UI", 20, "bold"), bg="#0b0f19", fg="#f3f4f6").pack(pady=(0, 12))
     for n, (name, action) in enumerate(ITEMS):
         def click(action=action, name=name):
+            if not (APP / ".venv" / ".mangatool-ready").exists() and busy():
+                return messagebox.showinfo("MangaTool", "The first setup is still running. Wait for it to finish "
+                                           "in the black window.")
             if name in ("Update", "Install Japanese reader") and busy():
                 return messagebox.showinfo("MangaTool", "Close the app and web version first.")
             action()

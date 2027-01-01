@@ -12,6 +12,7 @@ Errors and warnings are saved in logs/mangatool.log.
 This file uses only the standard library, so it runs even on a Python that is too new
 (or too empty) for the AI libraries. The program itself lives in the mtool folder.
 """
+import contextlib
 import importlib.util
 import os
 import platform
@@ -91,7 +92,33 @@ def find_uv():
     return str(exe)
 
 
+@contextlib.contextmanager
+def one_setup_at_a_time():
+    """A second window waits here. Two setups at once can wipe each other's packages."""
+    with open(ROOT / ".setup.lock", "a") as f:
+        if os.name == "nt":
+            import msvcrt
+            while True:
+                try:
+                    f.seek(0)
+                    msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+                    break
+                except OSError:
+                    time.sleep(2)
+        else:
+            import fcntl
+            fcntl.flock(f, fcntl.LOCK_EX)
+        yield  # closing the file releases the lock, even after a crash
+
+
 def setup(ocr=False, web=False):
+    with one_setup_at_a_time():
+        install_all(ocr, web)
+    importlib.invalidate_caches()  # so this same process sees the new packages
+
+
+def install_all(ocr, web):
+    os.environ.setdefault("UV_LINK_MODE", "copy")  # no hardlink warning on a second drive
     own_env = sys.prefix != sys.base_prefix and Path(sys.prefix).resolve() != ENV.resolve()
     if ocr and own_env and not missing(["cv2", "numpy", "PIL"]):
         subprocess.check_call([sys.executable, "-m", "pip", "install", "manga-ocr>=0.1.16"])
