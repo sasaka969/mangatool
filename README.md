@@ -42,6 +42,7 @@ It is **not recommended to automatically erase or replace**:
 These elements often overlap artwork or use unusual fonts and layouts. Automatic detection and cleanup may damage the artwork or remove parts of the page.
 
 **For the best results, focus on speech bubbles.** If you need to edit text outside speech bubbles, we recommend editing it manually using an image editor such as **Adobe Photoshop, GIMP, or Krita**. These tools give you better control over text removal, background restoration, and lettering without accidentally damaging surrounding artwork.
+
 4. Press **Read Japanese** (`Ctrl+R`) to turn the lettering into text you can copy.
 
 ![Desktop app after detecting and reading a page](docs/images/desktop-detected.png)
