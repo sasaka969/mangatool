@@ -139,3 +139,25 @@ Logs can contain your Windows user name, so read them before sharing.
 
 Work in progress. Programs are in `app/`; run commands such as `python mangatool.py --help` from there.
 See the [changelog](app/docs/CHANGELOG.md) and [license notice](LICENSE-NOTICE.md).
+
+
+## Contributing
+
+MangaTool is open to community contributions!
+
+Whether you're a developer, manga translator, or just someone who wants to improve the project, your help is welcome.
+
+You can contribute by:
+- Reporting bugs
+- Suggesting new features
+- Improving performance
+- Fixing issues
+- Improving documentation
+- Submitting code through Pull Requests
+
+Read our [Contributing Guide](CONTRIBUTING.md) to get started.
+
+**Have an idea?** [Open an issue](https://github.com/sasaka969/mangatool/issues).
+
+**Found a bug?** [Report it here](https://github.com/sasaka969/mangatool/issues/new).
+
