@@ -23,3 +23,7 @@ output/
 .idea/
 .DS_Store
 Thumbs.db
+
+# never upload: logs hold paths from your PC
+logs/
+.venv-boot/

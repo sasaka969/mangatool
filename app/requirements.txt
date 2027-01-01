@@ -1,0 +1,6 @@
+numpy>=2,<3
+opencv-python-headless>=4.10,<6
+pillow>=11,<14
+PySide6-Essentials>=6.6,<7
+onnxruntime-directml; sys_platform == "win32"
+onnxruntime; sys_platform != "win32"

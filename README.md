@@ -1,295 +1,77 @@
 # MangaTool
 
-**Detect manga speech bubbles, remove Japanese lettering, and typeset your English translation.**
+Find manga speech bubbles, remove the Japanese lettering, and typeset your English translation.
+Works as a **Windows desktop app** and in your **web browser**.
 
-MangaTool is a Python tool for manga scanlation workflows. It combines AI-assisted bubble detection, optional Japanese OCR, text cleanup, and automatic English typesetting. It provides both a browser UI (Gradio) and a command-line interface.
+> Only use it on pages you have the right to edit: your own work, work you have permission to edit, or personal study.
 
-> Use MangaTool only on pages you have the right to edit: your own work, work you have permission to edit, or for personal study.
+**Version 0.3.0** adds the desktop app and a one-click launcher. See the [changelog](app/docs/CHANGELOG.md).
 
-## Project status: unfinished / work in progress
+## Desktop app
 
-MangaTool is **not finished yet**. It is an incomplete work in progress, and some features may be rough, missing, or need improvement.
+![Desktop app](docs/images/desktop.png)
 
-If you want to use it, improve it, or change things, you're welcome to do so. The project is open to edits and contributions — feel free to experiment, fix bugs, and build on it. Please share useful improvements back with the project.
+## Web version
 
-## Features
+![Web version](docs/images/web.gif)
 
-- **AI-assisted manga detection**
-  - ONNX neural detector for speech bubbles and text regions.
-  - Classic white-region detector as a fallback.
-  - Combined mode to add extra classic detections.
-  - AI can also identify lettering outside bubbles, such as sound effects and narration.
-  - Supports automatic, GPU, or CPU execution selection.
-- **Manual detection correction**
-  - Deselect false detections or delete them permanently.
-  - Add missed bubbles by clicking inside them, scribbling over text, or drawing a closed outline.
-  - Choose whether a manually added region is a normal bubble or text over artwork.
-- **Joined-bubble splitting**
-  - Automatically detect the narrow join between two connected bubbles.
-  - Or draw a cut line yourself.
-  - Translate each part separately, or enter one sentence in the first part and use `|` to choose the line break.
-- **Japanese OCR (optional)** using `manga-ocr`.
-  - Read text inside detected bubbles.
-  - Paste a crop from the clipboard or upload it to try several OCR image variants.
-- **Text cleanup**
-  - Removes lettering from white speech bubbles while attempting to preserve outlines.
-  - Uses OpenCV inpainting for free text and toned/non-white areas; these results may need manual touch-up.
-  - Option to clear an entire bubble, globally or individually.
-- **English typesetting**
-  - Fits translations into detected bubble shapes.
-  - Supports custom `.ttf` / `.otf` fonts and optional uppercase lettering.
-  - Per-bubble controls for horizontal/vertical position, text size, line spacing, rotation, padding, text colour and outline.
-  - Reset an individual bubble's text adjustments.
-- **Project save/load**
-  - Save detected regions, active selections, Japanese/English text and per-bubble adjustments to a project JSON file.
-  - Load a saved project after uploading the corresponding page.
-- **Browser interface** powered by Gradio, with rendered output and project files saved in the `output/` folder.
-- **CLI batch processing** for individual pages and folders.
-- **Hardware report** for CPU threads, ONNX Runtime providers, OCR availability and RAM.
+## Install
 
-## What's new in 0.2.2
+1. Install [Python](https://www.python.org/downloads/) 3.10 or newer. On Windows, tick **Add python.exe to PATH**.
+2. Download this project (**Code > Download ZIP**) and unzip it.
+3. Double-click **`MangaTool.bat`** (Linux / macOS: `sh MangaTool.sh`).
+4. Choose **Start desktop app** or **Start web version**. The first time, type `y` in the black window to set up. It needs internet.
+5. To read Japanese, press **Install Japanese reader** once. It is a large download.
 
-- Fixed: the drawing box could stay loading for ever after **Add this bubble** or a split.
-- Red lines you already used stay visible and are ignored.
-- New detailed [User guide](docs/GUIDE.md) with troubleshooting.
+## How to use: desktop app
 
-## What was new in 0.2.0
+1. **Open** pages, a folder or a CBZ, or drag them into the window.
+2. Press **Detect** (`Ctrl+D`) to find the bubbles.
+3. Fix mistakes: **Box** (`M`) adds a missed bubble, to remove one, click it on the page and press `Delete`.
+4. Press **Read Japanese** (`Ctrl+R`).
+5. Type English in **Translation**. `Ctrl+Enter` goes to the next bubble.
+   Or press **Copy all Japanese**, translate it elsewhere, then copy the numbered lines and press **Paste translations**.
+6. Move, resize or rotate the text with **Move** (`V`).
+7. **Export** as images, CBZ or PDF.
 
-- One command to start: the first run offers to set everything up, even on a Python too new for the AI libraries.
-- Much faster re-rendering when you move or restyle text.
-- Folder rendering works on several pages at once.
-- Better **Auto split**, and a new **Undo split** button.
-- Code split into small modules (`mtool/`), so new features are easier to add.
+**Translate** and **Translate all** are optional. Set your AI service, model and key in **Settings > Translation settings**.
+With an online service, your page content is sent to that service.
 
-Full list in [CHANGELOG.md](CHANGELOG.md). Older versions stay available under **Releases**.
-
-## Quick start
-
-Install Python 3.10 or newer, then download this project (**Code > Download ZIP**) and unzip it.
-
-| System | Start |
+| Action | Control |
 |---|---|
-| Windows | double-click `run.bat` |
-| Linux / macOS | `bash run.sh` |
-| Any | `python mangatool.py` |
+| Zoom | `Ctrl` + wheel, or `Ctrl` with `+` / `-` |
+| Fit page | `Ctrl+0` |
+| Move sideways | `Shift` + wheel, or drag empty space |
+| Next / previous page | `PgDn` / `PgUp` |
+| Undo | `Ctrl+Z` |
+| Brush away leftover text | `B` |
+| Set reading order | `N`, then click bubbles in order |
 
-The first run asks `[Y/n]` and installs into a private `.venv` folder. It needs internet.
+Your work is saved in a `.json` file beside each page.
 
-- **Japanese reader (optional, large):** `python mangatool.py setup --ocr`
-- **NVIDIA GPU on Linux:** in your environment, replace `onnxruntime` with `onnxruntime-gpu[cuda,cudnn]`.
-- **NVIDIA GPU for the Japanese reader:** install the CUDA build of PyTorch from the official PyTorch selector.
-- **Ubuntu / Debian:** you may need `sudo apt install python3-venv` first.
+## How to use: web version
 
-## Log file
+1. Upload a page and press **Detect bubbles**.
+2. Untick wrong bubbles, or draw over a missed one and press **Add this bubble**.
+3. Type English in the **english** column of the table.
+4. Press **Render page**. The picture is saved in `app/output/`.
+5. Use **Adjust text placement** if text sits wrong.
 
-Errors and warnings are saved with date and time in `logs/mangatool.log`. Attach it when you report a problem.
-It can contain file paths with your user name, so read it before sharing. Output of the installer itself is not saved.
+Closing the browser tab does not stop it. Close the black window to stop.
+Every button is explained in the [user guide](app/docs/GUIDE.md).
 
-## Launch the browser UI
+## Update
 
-```bash
-python mangatool.py ui
-```
+Close the app and web version, then press **Update** in the launcher. It never updates by itself.
+If you used `git clone`, it gets the newest program files and libraries. With a ZIP download it updates
+libraries only, so download the newest ZIP for program changes.
 
-Then open the local URL printed in your terminal.
+## If something goes wrong
 
-To request a temporary public Gradio share link (anyone with the link may be able to access the shared app while it is running):
+Look in `app/logs/`. `mangatool.log` is the main log and `reader.log` is for the Japanese reader.
+Logs can contain your Windows user name, so read them before sharing.
 
-```bash
-python mangatool.py ui --share
-```
+## Project
 
-### Browser workflow
-
-Every button and slider is explained in the [User guide](docs/GUIDE.md).
-
-1. Upload a manga page. The drawing editor is populated with the page too.
-2. Choose **Auto**, **AI model**, **Classic**, or **AI + classic**, then click **Detect bubbles**.
-3. Optionally enable Japanese OCR. Detected Japanese appears in the table and copyable text box.
-4. Correct the detections:
-   - Untick a bubble number to keep it out of rendering, or use **Select all / Select none**.
-   - Enter bubble numbers (for example `2, 7`) and click **Delete** to remove detections.
-   - To add a missed bubble, paint on the drawing editor: tap inside it, scribble over its lettering, or draw a closed outline. Choose the drawing/text type if needed, then click **Add this bubble**.
-5. Enter English in the table's **english** column.
-6. If two bubbles are joined, choose one and click **Auto split**, or draw a line across the join and click **Split along my line**. Translate each part separately, or put the complete sentence in the first part and use `|` to mark where it should break.
-7. Click **Render page**. The result is also saved in `output/`.
-8. If text is not positioned well, choose a bubble in **Adjust text placement**. Move it, resize it, change line spacing, rotate it, add padding, choose text colour/outline, or reset that bubble's adjustments.
-9. Use **Save project** to download a JSON containing bubble boxes, translations and adjustments. To continue later, upload the same page first, then load the project JSON.
-10. For text outside bubbles, paste a crop from the clipboard or upload it in **Read any text** and click **Read this text**.
-
-An empty English field leaves a bubble untouched. Enter `-` to explicitly protect a bubble from cleanup, including when whole-bubble clearing is enabled. If a split group has English only in its first part, `|` can define the break; leave the later parts empty.
-
-## Command-line usage
-
-### Check available hardware
-
-```bash
-python mangatool.py devices
-```
-
-### Detect bubbles
-
-```bash
-python mangatool.py detect page.jpg
-```
-
-Detect several pages or all supported images in a folder:
-
-```bash
-python mangatool.py detect page1.jpg page2.png scans/
-```
-
-Run Japanese OCR during detection:
-
-```bash
-python mangatool.py detect page.jpg --ocr
-```
-
-Choose a detector:
-
-```bash
-python mangatool.py detect page.jpg --detector auto
-python mangatool.py detect page.jpg --detector ai
-python mangatool.py detect page.jpg --detector classic
-python mangatool.py detect page.jpg --detector both
-```
-
-Other options:
-
-```bash
-python mangatool.py detect page.jpg --conf 0.45 --device gpu
-python mangatool.py detect page.jpg --device cpu
-python mangatool.py detect page.jpg --ltr
-```
-
-Detection creates:
-- `page.json` — detected bubbles and translation fields.
-- `page_preview.png` — a preview with numbered detections.
-
-### Translate and render
-
-Open the generated JSON file and fill the `en` field for each bubble. Then run:
-
-```bash
-python mangatool.py render page.jpg page.json
-```
-
-The output is saved as `page_en.png`.
-
-Use a custom font:
-
-```bash
-python mangatool.py render page.jpg page.json --font fonts/MyMangaFont.ttf
-```
-
-Disable automatic uppercase:
-
-```bash
-python mangatool.py render page.jpg page.json --no-upper
-```
-
-Clear whole detected bubbles, including ones with an empty English field:
-
-```bash
-python mangatool.py render page.jpg page.json --fill
-```
-
-Render every page in a folder that has a matching `.json` file:
-
-```bash
-python mangatool.py render scans/
-```
-
-Set a specific output path for a single page:
-
-```bash
-python mangatool.py render page.jpg page.json --out translated-page.png
-```
-
-### Read a Japanese text crop
-
-```bash
-python mangatool.py read crop.png
-```
-
-### Command reference
-
-Show every command and option directly in the terminal:
-
-```bash
-python mangatool.py --help
-python mangatool.py detect --help
-python mangatool.py render --help
-python mangatool.py ui --help
-```
-
-The supported command set is:
-
-| Command | Purpose |
-|---|---|
-| `python mangatool.py ui` | Launch the browser editor |
-| `python mangatool.py ui --share` | Launch with a temporary public Gradio link |
-| `python mangatool.py devices` | Show CPU/GPU, OCR and RAM information |
-| `python mangatool.py detect page.jpg` | Detect bubbles and create JSON + preview files |
-| `python mangatool.py detect scans/ --ocr` | Batch-detect a folder and run OCR |
-| `python mangatool.py read crop.png` | Read Japanese in a cropped image |
-| `python mangatool.py render page.jpg page.json` | Render one translated page |
-| `python mangatool.py render scans/` | Render pages with matching JSON files in a folder |
-
-Useful detection flags: `--detector auto|ai|classic|both`, `--conf 0.35`, `--device auto|gpu|cpu`, `--ocr`, and `--ltr`.
-
-Useful render flags: `--font path/to/font.ttf`, `--no-upper`, `--fill`, and `--out output.png`.
-
-## Translation JSON format
-
-The detector writes a JSON file containing a `bubbles` array. Each bubble includes fields such as:
-
-- `id` — bubble identifier.
-- `kind` — bubble or free text.
-- `bbox` — bounding box.
-- `contour` — detected shape outline.
-- `jp` — OCR result, if OCR was enabled.
-- `en` — translation to be typeset.
-
-Edit only the `en` values for the normal workflow. Keep an empty string to leave a bubble unchanged; use `"-"` to protect it explicitly.
-
-## Models and fonts
-
-- The AI detector model is downloaded on first use into `models/` and checked against a SHA-256 checksum before use. The source script identifies the detector as `ogkalu/comic-text-and-bubble-detector` and describes it as Apache-2.0 licensed. Review the upstream model repository and its license/terms before redistribution.
-- The script can download **Comic Neue Bold Italic** from Google Fonts on first use. The source identifies this font as SIL Open Font License. You can also place your own licensed `.ttf` or `.otf` file in `fonts/`, or pass a font path with `--font`.
-- Model weights and downloaded fonts are not bundled in this repository.
-
-## Known limitations
-
-- White speech bubbles generally clean more reliably than textured or artwork-filled regions.
-- Text outside bubbles and lettering on toned backgrounds are handled with inpainting. Inspect these areas and touch them up in Photoshop, Clip Studio Paint, Krita, or another editor.
-- OCR is optional and may misread stylized lettering, furigana, or low-resolution scans. Always proofread the Japanese text and translation.
-- Automatic typesetting cannot guarantee ideal line breaks or font choices for every bubble. Review the rendered page before publishing.
-
-## Project structure
-
-```text
-mangatool.py      launcher (sets up and starts the program)
-mtool/            the program: detection, cleaning, typesetting, OCR, web UI, commands
-tests/            smoke test
-run.bat, run.sh   start scripts
-```
-
-To add a detector, decorate a function with `@register_detector("name", "Label")` in `mtool/detect.py`.
-To add a command, use `@command(...)` in `mtool/cli.py`.
-
-## Contributing
-
-Bug reports and focused improvements are welcome. When reporting a problem, include:
-- Operating system and Python version.
-- Detector selection and confidence threshold.
-- Whether the process used CPU or GPU.
-- A short terminal error or a minimal reproducible example.
-
-Do not upload copyrighted manga pages unless you have the right to share them.
-
-## License
-
-No license has been assigned to the MangaTool source code in this repository. Until the author adds a license, normal copyright restrictions apply: others should not assume they may reuse, modify, or redistribute the project. See [LICENSE-NOTICE.md](LICENSE-NOTICE.md).
-
-The model and optional font have their own upstream licenses; those do not automatically license this project's source code.
+Work in progress. Programs are in `app/`; run commands such as `python mangatool.py --help` from there.
+See the [changelog](app/docs/CHANGELOG.md) and [license notice](LICENSE-NOTICE.md).
