@@ -76,6 +76,30 @@ def _ocr_crop(img_bgr, b):
     return Image.fromarray(cv2.cvtColor(crop, cv2.COLOR_BGR2RGB))
 
 
+def split_columns(im, most=3):
+    """manga-ocr shrinks every crop to a small square, so a big block loses detail.
+    Cut long vertical text between columns; pieces come back right to left."""
+    ink = (np.array(im.convert("L")) < 128).sum(0) > 1
+    cols = np.flatnonzero(np.diff(np.r_[0, ink.astype(int), 0])).reshape(-1, 2).tolist()
+    if not cols:
+        return [im]
+    wide = np.percentile([b - a for a, b in cols], 75)
+    merged = []
+    for a, b in cols:  # left to right; furigana is a thin strip just right of its column
+        if merged and b - a < 0.6 * wide:
+            merged[-1][1] = b
+        else:
+            merged.append([a, b])
+    if len(merged) < 5:
+        return [im]  # short text reads best whole
+    parts = []
+    for end in range(len(merged), 0, -most):
+        group = merged[max(end - most, 0):end]
+        part = im.crop((max(group[0][0] - 3, 0), 0, min(group[-1][1] + 3, im.width), im.height))
+        parts.append(ImageOps.expand(part, border=8, fill=(255, 255, 255)))
+    return parts
+
+
 def ocr_bubbles(img_bgr, bubbles, progress=None):
     """Read the Japanese in each bubble with manga-ocr and store it in b['jp']."""
     if not bubbles:
@@ -84,8 +108,10 @@ def ocr_bubbles(img_bgr, bubbles, progress=None):
         progress(0.05, desc=f"Reading {len(bubbles)} bubbles...")
     get_ocr()
     crops = list(POOL.map(lambda b: _ocr_crop(img_bgr, b), bubbles))
-    for b, t in zip(bubbles, ocr_many(crops)):
-        b["jp"] = t
+    pieces = [split_columns(c) for c in crops]
+    texts = iter(ocr_many([p for parts in pieces for p in parts]))
+    for b, parts in zip(bubbles, pieces):
+        b["jp"] = "".join(next(texts) for _ in parts)
 
 
 def read_variants(pil_img):
