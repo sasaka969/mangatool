@@ -1,31 +1,32 @@
+
 ---
 name: Bug report
-about: Report a reproducible MangaTool problem
-title: "[Bug] "
+about: Report a problem with MangaTool
+title: "[BUG] "
 labels: bug
-assignees: ""
 ---
 
-## Environment
-- OS:
-- Python version:
-- MangaTool version / commit:
-- Detector:
-- Device (CPU / GPU):
-- ONNX Runtime provider:
+## Describe the bug
+
+What happened?
 
 ## Steps to reproduce
+
 1.
 2.
 3.
 
-## Expected behavior
+## Expected behaviour
 
-## Actual behavior
+What should have happened?
 
-## Error output
-```text
-Paste the relevant terminal output here.
-```
+## System information
 
-Please do not attach copyrighted manga pages unless you have permission to share them.
+- MangaTool version:
+- Operating system:
+- Python version:
+- GPU:
+
+## Screenshots or logs
+
+Attach screenshots or error messages here.
