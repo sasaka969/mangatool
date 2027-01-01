@@ -39,7 +39,33 @@ def erase_inpaint(img, bubble):
         fill(img, full)
 
 
+def _lines(img, bubble):
+    """Long thin strokes around a bubble (its outline, a panel border). Letters are shorter."""
+    x, y, w, h = bubble["bbox"]
+    y0, x0 = max(y - 16, 0), max(x - 16, 0)
+    area = (slice(y0, y + h + 16), slice(x0, x + w + 16))
+    gray = cv2.cvtColor(img[area], cv2.COLOR_BGR2GRAY)
+    keep = np.zeros(gray.shape, bool)
+    for level in (200, 110):  # the darker pass separates a line from grey art behind it
+        _, lab, st, _ = cv2.connectedComponentsWithStats((gray < level).astype(np.uint8), connectivity=8)
+        bw, bh, px = st[:, cv2.CC_STAT_WIDTH], st[:, cv2.CC_STAT_HEIGHT], st[:, cv2.CC_STAT_AREA]
+        long = (np.maximum(bw, bh) > 0.6 * min(w, h)) & (px < 0.25 * bw * bh)
+        long[0] = False
+        keep |= long[lab]
+    return area, keep
+
+
 def erase_text(img, bubble, fill_all=False):
+    """Erase the lettering, then put back any bubble line the erase area reached over."""
+    if bubble.get("kind") == "free":
+        return _erase(img, bubble, fill_all)
+    area, keep = _lines(img, bubble)
+    saved = img[area][keep].copy()
+    _erase(img, bubble, fill_all)
+    img[area][keep] = saved
+
+
+def _erase(img, bubble, fill_all):
     """Whiten the Japanese text inside a bubble without touching its outline.
 
     Default: only dark pixels that form text strokes are erased. Dark shapes that
