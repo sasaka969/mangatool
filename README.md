@@ -1,11 +1,21 @@
 # MangaTool
 
 Find manga speech bubbles, remove the Japanese lettering, and typeset your English translation.
-Works as a **Windows desktop app** and in your **web browser**.
+Works as a **Windows desktop app** and in your **web browser**. [Contributions are welcome](#contributing).
 
 > Only use it on pages you have the right to edit: your own work, work you have permission to edit, or personal study.
 
 **Version 0.3.0** adds the desktop app and a one-click launcher. See the [changelog](app/docs/CHANGELOG.md).
+
+## What it does
+
+- **Finds bubbles** with a classic method, an AI model, or both.
+- **Reads the Japanese** on your own PC (optional download).
+- **Removes the old lettering** and fits your English into the bubble.
+- **Lets you correct everything**: boxes, reading order, text position, size and rotation.
+- Opens single pages, folders or CBZ files, and exports images, CBZ or PDF.
+
+You type or paste the translation yourself, or connect an AI translation service.
 
 ## Desktop app
 
@@ -23,34 +33,40 @@ Works as a **Windows desktop app** and in your **web browser**.
 4. Choose **Start desktop app** or **Start web version**. The first time, type `y` in the black window to set up. It needs internet.
 5. To read Japanese, press **Install Japanese reader** once. It is a large download.
 
+## Bubble detection
+
+Pick one in the **Detector** list before you detect.
+
+| Detector | How it works | Use it when | Watch out for |
+|---|---|---|---|
+| **Auto** (default) | The AI model, or Classic if the model is not available | Most pages | |
+| **AI model** | A trained model finds bubbles and text outside them | Busy artwork and unusual bubble shapes | Downloads about 170 MB once |
+| **Classic** | Image processing: looks for light areas with lettering inside. No model | Clean, simple bubbles, or an older PC | Can miss dark, open or unusual bubbles |
+| **AI + classic** | The AI result, plus anything else Classic finds | The AI missed something | More wrong boxes to remove |
+
+**AI confidence** affects only the AI: lower finds more, higher makes fewer mistakes.
+No detector is perfect, so check the boxes before erasing. You can always draw a missed bubble yourself.
+
+## Best results: speech bubbles
+
+MangaTool is designed mainly for dialogue inside speech bubbles. **Automatic cleanup is not recommended** for
+titles and chapter headings, narration boxes, side notes, captions, sound effects or any other text without a
+bubble. That text often sits over artwork or uses unusual lettering, so cleanup may damage the page.
+
+Untick or delete those boxes. To change that text, use an image editor such as Photoshop, GIMP or Krita.
+
 ## How to use: desktop app
 
 1. **Open** pages, a folder or a CBZ, or drag them into the window.
-2. Press **Detect** (`Ctrl+D`). This finds where the text is, so only those places get cleaned.
-3. ### Important: Text Outside Speech Bubbles
-
-MangaTool is primarily designed for dialogue inside speech bubbles.
-
-It is **not recommended to automatically erase or replace**:
-
-- Page titles and chapter headings.
-- Narration and text boxes.
-- Page notes and side comments.
-- Captions and sound effects (SFX).
-- Other text that appears without a speech bubble.
-
-These elements often overlap artwork or use unusual fonts and layouts. Automatic detection and cleanup may damage the artwork or remove parts of the page.
-
-**For the best results, focus on speech bubbles.** If you need to edit text outside speech bubbles, we recommend editing it manually using an image editor such as **Adobe Photoshop, GIMP, or Krita**. These tools give you better control over text removal, background restoration, and lettering without accidentally damaging surrounding artwork.
-
-4. Press **Read Japanese** (`Ctrl+R`) to turn the lettering into text you can copy.
+2. Choose a **Detector**, then press **Detect** (`Ctrl+D`).
+3. **Fix the boxes.** **Box** (`M`) adds a missed bubble. To remove one, click it and press `Delete`.
+4. Press **Read Japanese** (`Ctrl+R`). Compare it with the **Original** picture, as it can misread characters.
 
 ![Desktop app after detecting and reading a page](docs/images/desktop-detected.png)
 
 Each number is one bubble, in reading order. The list on the right shows the Japanese, and **Original** shows
 the selected bubble close up so you can check the reading. Pink is the selected bubble.
 
-4. **Fix mistakes.** **Box** (`M`) adds a missed bubble. To remove one, click it and press `Delete`.
 5. Type English in **Translation**. `Ctrl+Enter` goes to the next bubble.
    Or press **Copy all Japanese**, translate it elsewhere, then copy the numbered lines and press **Paste translations**.
 6. Use **Move** (`V`) if text sits wrong: drag to move, corner to resize, knob to rotate.
@@ -75,13 +91,10 @@ Your work is saved in a `.json` file beside each page.
 
 ### 1. Upload and detect
 
-Drop a page on the left and press **Detect bubbles**. The right side shows what was found, so you can catch
-mistakes before any lettering is erased. Green outlines are speech bubbles. Orange boxes are text outside
-bubbles, such as side remarks and sound effects.
+Drop a page on the left, choose a **Detector** and press **Detect bubbles**. The right side shows what was found.
+Green outlines are speech bubbles. Orange boxes are text outside bubbles.
 
 ![Original page and detected bubbles](docs/images/web-1-detect.png)
-
-If something is missed, try the **AI + classic** detector or lower **AI confidence**.
 
 ### 2. Fix the boxes and type English
 
@@ -92,21 +105,6 @@ If something is missed, try the **AI + classic** detector or lower **AI confiden
 
 ![Fixing boxes and typing English](docs/images/web-2-fix.png)
 
-### Important: Text Outside Speech Bubbles
-
-MangaTool is primarily designed for dialogue inside speech bubbles.
-
-It is **not recommended to automatically erase or replace**:
-
-- Page titles and chapter headings.
-- Narration and text boxes.
-- Page notes and side comments.
-- Captions and sound effects (SFX).
-- Other text that appears without a speech bubble.
-
-These elements often overlap artwork or use unusual fonts and layouts. Automatic detection and cleanup may damage the artwork or remove parts of the page.
-
-**For the best results, focus on speech bubbles.** If you need to edit text outside speech bubbles, we recommend editing it manually using an image editor such as **Adobe Photoshop, GIMP, or Krita**. These tools give you better control over text removal, background restoration, and lettering without accidentally damaging surrounding artwork.
 ### 3. Render and adjust
 
 Press **Render page**. This erases the Japanese and writes your English. If a line sits badly, pick the bubble
@@ -135,29 +133,16 @@ libraries only, so download the newest ZIP for program changes.
 Look in `app/logs/`. `mangatool.log` is the main log and `reader.log` is for the Japanese reader.
 Logs can contain your Windows user name, so read them before sharing.
 
-## Project
-
-Work in progress. Programs are in `app/`; run commands such as `python mangatool.py --help` from there.
-See the [changelog](app/docs/CHANGELOG.md) and [license notice](LICENSE-NOTICE.md).
-
-
 ## Contributing
 
-MangaTool is open to community contributions!
+Developers, translators and testers are all welcome. You can report bugs, suggest features, improve the
+documentation or send a pull request.
 
-Whether you're a developer, manga translator, or just someone who wants to improve the project, your help is welcome.
+- [Contributing guide](CONTRIBUTING.md): set up, test and send changes
+- [Report a bug or share an idea](https://github.com/sasaka969/mangatool/issues)
+- [Roadmap](app/docs/ROADMAP.md)
 
-You can contribute by:
-- Reporting bugs
-- Suggesting new features
-- Improving performance
-- Fixing issues
-- Improving documentation
-- Submitting code through Pull Requests
+## License
 
-Read our [Contributing Guide](CONTRIBUTING.md) to get started.
-
-**Have an idea?** [Open an issue](https://github.com/sasaka969/mangatool/issues).
-
-**Found a bug?** [Report it here](https://github.com/sasaka969/mangatool/issues/new).
-
+MangaTool's code is released under the [MIT License](LICENSE). The AI models, fonts and libraries it uses have
+their own terms; see the [license notice](LICENSE-NOTICE.md).

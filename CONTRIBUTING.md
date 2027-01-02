@@ -14,6 +14,29 @@ We welcome bug fixes, performance improvements, new features, UI improvements, d
 5. Commit and push your changes.
 6. Open a Pull Request to the main MangaTool repository.
 
+## Set up and test
+
+Run these inside `app/`:
+
+```
+python mangatool.py setup --web --ocr   # --ocr is a large download; leave it out if you don't need it
+python mangatool.py                     # desktop app
+python mangatool.py ui                  # web version
+python -m pip install -r requirements.txt
+python -m unittest discover tests
+```
+
+## Where things are
+
+| Path in `app/mtool/` | What it does |
+|---|---|
+| `detect.py`, `classic.py`, `ai.py`, `shapes.py` | Bubble detection. Add a detector with `register_detector` |
+| `ocr.py`, `reader.py` | Japanese reading |
+| `clean.py`, `inpaint.py` | Removing the old lettering |
+| `typeset.py`, `render.py` | Drawing the English |
+| `app.py`, `gui/` | Desktop app |
+| `ui.py` | Web version |
+
 ## What you can help with
 
 - Fixing bugs and crashes
@@ -31,6 +54,8 @@ We welcome bug fixes, performance improvements, new features, UI improvements, d
 - Explain what you changed and why.
 - Include screenshots when changing the UI.
 - Avoid unrelated changes.
+- Only share manga pages you drew or have permission to share.
+- Your contribution is released under the project's MIT License.
 - Report any known issues.
 
 ## Bug reports and feature requests
