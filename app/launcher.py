@@ -1,5 +1,6 @@
 """The first window: pick what to start. Standard library only."""
 import os
+import signal
 import subprocess
 import sys
 from pathlib import Path
@@ -9,11 +10,22 @@ running = []
 
 
 def start(*args):
-    running.append(subprocess.Popen([sys.executable, str(APP / "mangatool.py"), *args], cwd=APP))
+    running.append(subprocess.Popen([sys.executable, str(APP / "mangatool.py"), *args], cwd=APP,
+                                    start_new_session=os.name != "nt"))
 
 
 def busy():
     return any(p.poll() is None for p in running)
+
+
+def stop_all():
+    """Stop what this launcher started, including the processes those started."""
+    for p in running:
+        if p.poll() is None:
+            if os.name == "nt":
+                subprocess.run(["taskkill", "/PID", str(p.pid), "/T", "/F"], capture_output=True)
+            else:
+                os.killpg(p.pid, signal.SIGTERM)
 
 
 def open_path(path):
@@ -70,6 +82,16 @@ def window():
                   bg="#f97316" if n < 2 else "#374151", fg="white",
                   activebackground="#ea580c", activeforeground="white").pack(pady=3)
     tk.Label(root, text="Messages show in the black window.", bg="#0b0f19", fg="#9ca3af").pack(pady=(10, 0))
+    def close():
+        if busy():
+            answer = messagebox.askyesnocancel("MangaTool", "The app or web version is still running. Stop it too?")
+            if answer is None:
+                return
+            if answer:
+                stop_all()
+        root.destroy()
+
+    root.protocol("WM_DELETE_WINDOW", close)
     root.mainloop()
 
 
