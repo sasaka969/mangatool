@@ -1,7 +1,6 @@
 import hashlib
 import sys
 import json
-import threading
 import time
 from pathlib import Path
 import cv2
@@ -29,7 +28,9 @@ ALREADY_USED = "Those red lines were already used. Draw a new one (or press Undo
 
 
 def launch_ui(share=False):
+    print("Starting the web version: loading the page tools...", flush=True)
     import gradio as gr
+    print("Building the page...", flush=True)
 
     def warn(message):
         print("warning:", message, file=sys.stderr)  # so that it reaches the log file
@@ -300,7 +301,9 @@ def launch_ui(share=False):
     with gr.Blocks(title="mangatool") as demo:
         gr.Markdown("**1** upload a page → **2** detect → **3** fix the boxes (deselect wrong ones, draw missed "
                     "ones) → **4** type English → **5** render → **6** nudge any text that sits wrong.")
-        gr.Markdown("```\n" + hardware_report() + "\n```")
+        panel = gr.Markdown("```\nChecking what is installed...\n```")
+        # filled in after the page opens: this check loads PyTorch, which can be slow
+        demo.load(lambda: "```\n" + hardware_report() + "\n```", None, panel)
         with gr.Row():
             page = gr.Image(label="Page", type="numpy", format="png")
             prev = gr.Image(label="Detected bubbles (grey = deselected). You can also click inside a missed bubble.",
@@ -439,7 +442,6 @@ def launch_ui(share=False):
         save_btn.click(do_save, [state, table], saved)
         loaded.upload(do_load, [loaded, page], [prev, table, state, jp_box, active, adj_pick, split_pick])
 
-    # load the models in the background while you pick a page
-
+    # the models load when first used, so the page opens sooner
     OUT_DIR.mkdir(exist_ok=True)
     demo.launch(share=share, inbrowser=True, allowed_paths=[str(OUT_DIR.resolve())])  # lets the project file be downloaded
